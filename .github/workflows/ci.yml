@@ -1,0 +1,672 @@
+name: CI
+
+on:
+  push:
+    branches: [main, dev, 'release/**']
+  pull_request:
+    branches: [main, dev]
+    types: [opened, synchronize, reopened, ready_for_review, edited]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+  CMAKE_GENERATOR: Ninja
+  FLUTTER_COMMIT: 84fc5cbb223bc12f83d65b647ff8a56caf779ffd
+  FLUTTER_VERSION: 3.44.7
+
+jobs:
+  promotion:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    permissions:
+      actions: read
+      contents: read
+    uses: ./.github/workflows/promotion-check.yml
+    with:
+      workflow: ci.yml
+
+  macos-package:
+    name: macOS DMG with disposable signer (${{ matrix.arch }})
+    needs: promotion
+    if: &run-ci ${{ !cancelled() && needs.promotion.outputs.reused != 'true' && (github.event_name != 'pull_request' || !github.event.pull_request.draft) }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: arm64
+            runner: macos-15
+          - arch: x86_64
+            runner: macos-15-intel
+    env:
+      ARCH: ${{ matrix.arch }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12.10'
+      - name: Check native signing and keychain cleanup before the full build
+        timeout-minutes: 3
+        run: bash tool/sign_macos_release.sh "$ARCH" fixture fixture-probe
+      - run: bash tool/build_macos_release_app.sh "$ARCH"
+      - name: Exercise signing and verify the native DMG without release credentials
+        timeout-minutes: 10
+        run: |
+          set -euo pipefail
+          version=$(sed -nE 's/^version: ([^+]+)\+[0-9]+$/\1/p' apps/usque_gui/pubspec.yaml)
+          bash tool/sign_macos_release.sh "$ARCH" "v$version" fixture
+
+  linux:
+    name: Linux desktop and six package contracts
+    needs: promotion
+    if: *run-ci
+    uses: ./.github/workflows/linux.yml
+
+  workflow-lint:
+    name: GitHub Actions syntax and security lint
+    needs: promotion
+    if: *run-ci
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Go
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version: 1.26.4
+          check-latest: false
+          cache: false
+
+      - name: Install pinned actionlint
+        run: go install github.com/rhysd/actionlint/cmd/actionlint@914e7df21a07ef503a81201c76d2b11c789d3fca # v1.7.12
+
+      - name: Lint workflows
+        run: actionlint -no-color
+
+      - name: Validate repository policy
+        run: python tool/check_repository_policy.py
+
+      - name: Verify embedded VPN sources and licenses
+        run: python tool/check_openvpn_sources.py
+
+  rust:
+    name: Rust format, lint, and tests
+    needs: promotion
+    if: *run-ci
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install pinned Rust toolchain
+        run: |
+          rustup toolchain install 1.97.1 --profile minimal --component clippy,rustfmt
+          rustup default 1.97.1
+
+      - name: Verify formatting
+        run: |
+          cargo fmt --all --check
+          rustfmt \
+            --edition 2021 \
+            --check third_party/boring-sys-4.22.0/build/main.rs
+
+      - name: Lint
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+      - name: Test
+        run: cargo test --workspace --all-targets --locked
+
+      - name: Verify in-memory OpenVPN TLS and data channel
+        run: |
+          cargo clippy -p usque-openvpn --all-targets --features interop-test --locked -- -D warnings
+          cargo test -p usque-openvpn --features interop-test --locked
+
+      - name: Test pinned quiche recovery and BBRv3 independently
+        run: |
+          cargo test --manifest-path third_party/quiche-0.30.1/Cargo.toml --locked --lib
+          cargo test --manifest-path third_party/quiche-0.30.1/Cargo.toml --locked --lib --features qlog recovery::gcongestion::bbr3::
+          cargo test --manifest-path third_party/quiche-0.30.1/Cargo.toml --locked --lib --features congestion_window_unchecked_available bbr3_and_unchecked_keep_independent_recovery
+
+      - name: Test pinned userspace TCP patches independently
+        run: |
+          cargo test --manifest-path third_party/smoltcp-0.14.0/Cargo.toml --locked --lib
+          cargo test --manifest-path third_party/ts_netstack_smoltcp-0.7.1/Cargo.toml --locked --lib --tests --features std,tokio
+
+  tooling-quality:
+    name: Multi-language tooling quality
+    needs: promotion
+    if: *run-ci
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Install Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Install and verify Ruff 0.16.0
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install "ruff==0.16.0"
+          test "$(ruff --version)" = "ruff 0.16.0"
+
+      - name: Ruff lint and format check
+        run: |
+          ruff check tool
+          ruff format --check tool
+
+      - name: Verify runner PowerShell and PSScriptAnalyzer 1.25.0
+        shell: pwsh
+        run: |
+          Set-StrictMode -Version Latest
+          $ErrorActionPreference = "Stop"
+          $mod = Get-Module -ListAvailable PSScriptAnalyzer |
+            Where-Object { $_.Version.ToString() -eq "1.25.0" } |
+            Select-Object -First 1
+          if (-not $mod) {
+            Set-PSRepository -Name PSGallery -InstallationPolicy Trusted
+            Install-Module -Name PSScriptAnalyzer -RequiredVersion 1.25.0 -Force -Scope CurrentUser -AllowClobber
+            $mod = Get-Module -ListAvailable PSScriptAnalyzer |
+              Where-Object { $_.Version.ToString() -eq "1.25.0" } |
+              Select-Object -First 1
+          }
+          if (-not $mod) {
+            throw "PSScriptAnalyzer 1.25.0 was not installed."
+          }
+          Write-Output "PowerShell $($PSVersionTable.PSVersion)"
+          Write-Output "PSScriptAnalyzer $($mod.Version)"
+
+      - name: PSScriptAnalyzer (warnings, errors, and casing block)
+        shell: pwsh
+        run: |
+          Set-StrictMode -Version Latest
+          $ErrorActionPreference = "Stop"
+          Import-Module PSScriptAnalyzer -RequiredVersion 1.25.0 -Force
+          $settings = "tool/PSScriptAnalyzerSettings.psd1"
+          $findings = @(Get-ChildItem tool -Filter *.ps1 | ForEach-Object {
+            Invoke-ScriptAnalyzer -Path $_.FullName -Settings $settings
+            # PSUseCorrectCasing is Information, so run it outside the settings severity filter.
+            Invoke-ScriptAnalyzer -Path $_.FullName -IncludeRule PSUseCorrectCasing
+          })
+          if ($findings.Count -gt 0) {
+            $findings | Format-Table -AutoSize Severity, RuleName, ScriptName, Line, Message
+            throw "PSScriptAnalyzer reported $($findings.Count) blocking finding(s)."
+          }
+          Write-Output "PSScriptAnalyzer: clean"
+
+      - name: Install and verify Buf 1.72.0
+        run: |
+          set -euo pipefail
+          BUF_VERSION=1.72.0
+          # sha256 from https://github.com/bufbuild/buf/releases/download/v1.72.0/sha256.txt
+          BUF_SHA256=8720830e26a733da55bb89bcd3cb44849c0965fc0c44fb5d691cccdc64dca5af
+          curl -fsSL \
+            "https://github.com/bufbuild/buf/releases/download/v${BUF_VERSION}/buf-Linux-x86_64" \
+            -o /tmp/buf
+          echo "${BUF_SHA256}  /tmp/buf" | sha256sum -c -
+          sudo install -m 0755 /tmp/buf /usr/local/bin/buf
+          test "$(buf --version)" = "${BUF_VERSION}"
+
+      - name: Buf lint and format check
+        run: |
+          set -euo pipefail
+          buf lint
+          buf format --exit-code --diff
+
+      - name: Proto breaking check against PR target
+        if: github.event_name == 'pull_request'
+        env:
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          [[ "$PR_BASE_SHA" =~ ^[0-9a-f]{40}$ ]]
+          git cat-file -e "${PR_BASE_SHA}^{commit}"
+          # --against-config applies the current module path policy (proto/) even when
+          # the PR base lacks buf.yaml, avoiding false FILE-path breaking failures.
+          buf breaking \
+            --against ".git#ref=${PR_BASE_SHA}" \
+            --against-config buf.yaml
+
+  android-host:
+    name: Android host unit tests and lint
+    needs: promotion
+    if: *run-ci
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Java
+        uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install Flutter from pinned commit
+        run: |
+          mkdir -p "$RUNNER_TEMP/flutter"
+          git -C "$RUNNER_TEMP/flutter" init
+          git -C "$RUNNER_TEMP/flutter" remote add origin https://github.com/flutter/flutter.git
+          git -C "$RUNNER_TEMP/flutter" fetch --depth 1 origin \
+            "refs/tags/$FLUTTER_VERSION:refs/tags/$FLUTTER_VERSION"
+          git -C "$RUNNER_TEMP/flutter" checkout --detach "refs/tags/$FLUTTER_VERSION"
+          test "$(git -C "$RUNNER_TEMP/flutter" rev-parse HEAD)" = "$FLUTTER_COMMIT"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+
+      - name: Install pinned Rust and Android toolchains
+        run: |
+          rustup toolchain install 1.97.1 --profile minimal --component clippy
+          rustup default 1.97.1
+          rustup target add aarch64-linux-android
+          android_sdk="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
+          test -n "$android_sdk"
+          sdkmanager="$android_sdk/cmdline-tools/latest/bin/sdkmanager"
+          test -x "$sdkmanager"
+          "$sdkmanager" \
+            "platforms;android-36" \
+            "build-tools;36.0.0" \
+            "ndk;29.0.14206865" \
+            "cmake;3.22.1"
+
+      - name: Clippy Android Rust (arm64-v8a lib)
+        shell: pwsh
+        run: |
+          Set-StrictMode -Version Latest
+          $ErrorActionPreference = "Stop"
+          & ./tool/build_android_rust.ps1 -CargoAction clippy
+
+      - name: Resolve locked Flutter packages
+        working-directory: apps/usque_gui
+        run: flutter --suppress-analytics pub get --enforce-lockfile
+
+      - name: Generate Android local build configuration
+        working-directory: apps/usque_gui
+        run: flutter --suppress-analytics build apk --debug --config-only --no-pub
+
+      - name: Run Android application unit tests, ktlint, and lint
+        working-directory: apps/usque_gui/android
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon :app:ktlintCheck :app:testDebugUnitTest :app:lintDebug
+
+  flutter:
+    name: Flutter analysis, widgets and Linux golden images
+    needs: promotion
+    if: *run-ci
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Flutter from pinned commit
+        run: |
+          mkdir -p "$RUNNER_TEMP/flutter"
+          git -C "$RUNNER_TEMP/flutter" init
+          git -C "$RUNNER_TEMP/flutter" remote add origin https://github.com/flutter/flutter.git
+          git -C "$RUNNER_TEMP/flutter" fetch --depth 1 origin \
+            "refs/tags/$FLUTTER_VERSION:refs/tags/$FLUTTER_VERSION"
+          git -C "$RUNNER_TEMP/flutter" checkout --detach "refs/tags/$FLUTTER_VERSION"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+
+      - name: Verify Flutter revision
+        run: |
+          test "$(git -C "$RUNNER_TEMP/flutter" rev-parse HEAD)" = "$FLUTTER_COMMIT"
+          flutter --suppress-analytics --version
+
+      - name: Resolve locked packages
+        working-directory: apps/usque_gui
+        run: flutter --suppress-analytics pub get --enforce-lockfile
+
+      - name: Format
+        working-directory: apps/usque_gui
+        run: dart format --output=none --set-exit-if-changed lib test
+
+      - name: Analyze
+        working-directory: apps/usque_gui
+        run: flutter --suppress-analytics analyze --no-pub
+
+      - name: Test
+        working-directory: apps/usque_gui
+        run: flutter --suppress-analytics test --no-pub --exclude-tags golden
+
+      - name: Compare reviewed Linux golden images
+        working-directory: apps/usque_gui
+        run: |
+          test "$(uname -m)" = x86_64
+          flutter --suppress-analytics test --no-pub --tags linux-golden
+
+      - name: Preserve Linux golden differences
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: linux-golden-differences-amd64
+          path: apps/usque_gui/test/failures/**
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Install Linux preview build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev
+
+      - name: Compile Linux debug UI preview
+        working-directory: apps/usque_gui
+        run: flutter --suppress-analytics build linux --debug --no-pub -t lib/main_preview.dart
+
+  flutter-goldens:
+    name: Flutter golden images (Windows)
+    needs: promotion
+    if: *run-ci
+    runs-on: windows-2025
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Custom-font rasterization is host-dependent. These reviewed baselines
+      # were generated on Windows; comparison remains exact (no tolerance).
+      - name: Install Flutter from pinned commit
+        shell: pwsh
+        run: |
+          Set-StrictMode -Version Latest
+          $ErrorActionPreference = "Stop"
+          $flutter = Join-Path $env:RUNNER_TEMP "flutter"
+          git init $flutter
+          git -C $flutter remote add origin https://github.com/flutter/flutter.git
+          $tagRef = "refs/tags/$($env:FLUTTER_VERSION)"
+          git -C $flutter fetch --depth 1 origin "$($tagRef):$($tagRef)"
+          git -C $flutter checkout --detach $tagRef
+          if ((git -C $flutter rev-parse HEAD) -ne $env:FLUTTER_COMMIT) {
+            throw "Flutter revision mismatch."
+          }
+          (Join-Path $flutter "bin") | Out-File -FilePath $env:GITHUB_PATH -Append
+
+      - name: Verify Flutter revision
+        run: flutter --suppress-analytics --version
+
+      - name: Resolve locked packages
+        working-directory: apps/usque_gui
+        run: flutter --suppress-analytics pub get --enforce-lockfile
+
+      - name: Compare reviewed golden images
+        working-directory: apps/usque_gui
+        run: flutter --suppress-analytics test --no-pub --tags golden
+
+  go-oracle:
+    name: Archived Go oracle
+    needs: promotion
+    if: *run-ci
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Install Go
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: oracle/go/go.mod
+          cache-dependency-path: oracle/go/go.sum
+          check-latest: false
+
+      - name: Verify modules
+        working-directory: oracle/go
+        run: go mod verify
+
+      - name: Verify archived source against fork point
+        run: python tool/verify_oracle_archive.py
+
+      - name: Test oracle
+        working-directory: oracle/go
+        run: go test ./...
+
+  security-audit:
+    name: Locked dependency vulnerability audit
+    needs: promotion
+    if: *run-ci
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Revalidate the chrono maintenance-only exception
+        run: python tool/check_chrono_maintenance.py
+
+      - name: Install and verify OSV-Scanner 2.3.8
+        env:
+          OSV_SHA256: bc98e15319ed0d515e3f9235287ba53cdc5535d576d24fd573978ecfe9ab92dc
+        run: |
+          set -euo pipefail
+          curl -fsSL \
+            https://github.com/google/osv-scanner/releases/download/v2.3.8/osv-scanner_linux_amd64 \
+            -o "$RUNNER_TEMP/osv-scanner"
+          echo "$OSV_SHA256  $RUNNER_TEMP/osv-scanner" | sha256sum -c -
+          chmod 0755 "$RUNNER_TEMP/osv-scanner"
+          "$RUNNER_TEMP/osv-scanner" --version
+
+      - name: Scan shipping lockfiles
+        run: |
+          set -euo pipefail
+          python tool/export_gradle_runtime_sbom.py \
+            apps/usque_gui/android/app/gradle.lockfile \
+            "$RUNNER_TEMP/android-release-runtime.cdx.json"
+          set +e
+          "$RUNNER_TEMP/osv-scanner" scan \
+            --format json \
+            --output-file "$RUNNER_TEMP/osv-shipping.json" \
+            --config osv-scanner.toml \
+            -L Cargo.lock \
+            -L apps/usque_gui/pubspec.lock \
+            -L "$RUNNER_TEMP/android-release-runtime.cdx.json"
+          status=$?
+          set -e
+          if [ "$status" -ne 0 ] && [ "$status" -ne 1 ]; then
+            echo "OSV-Scanner failed with exit code $status" >&2
+            exit "$status"
+          fi
+
+      - name: Scan frozen Go oracle for information
+        run: |
+          set -euo pipefail
+          set +e
+          "$RUNNER_TEMP/osv-scanner" scan \
+            --format json \
+            --output-file "$RUNNER_TEMP/osv-oracle.json" \
+            --config osv-scanner.toml \
+            -L oracle/go/go.mod
+          status=$?
+          set -e
+          if [ "$status" -ne 0 ] && [ "$status" -ne 1 ]; then
+            echo "OSV-Scanner oracle scan failed with exit code $status" >&2
+            exit "$status"
+          fi
+
+      - name: Enforce severity and exception policy
+        run: |
+          python tool/check_chrono_maintenance.py
+          python tool/check_osv_results.py \
+            --shipping "$RUNNER_TEMP/osv-shipping.json" \
+            --oracle "$RUNNER_TEMP/osv-oracle.json" \
+            --config osv-scanner.toml
+
+  release-contract:
+    name: Release artifact manifest contract
+    needs: promotion
+    if: *run-ci
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Python for offline contract fixtures
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12.14"
+
+      - name: Install locked offline PoC test dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes nodejs desktop-file-utils
+          test -x /usr/bin/node
+          python -m pip install --require-hashes --only-binary=:all: -r tool/proton_poc/requirements.lock
+
+      - name: Test fail-closed artifact contract
+        run: python -m unittest discover -s tool -p "test_*.py" -v
+
+      - name: Verify v0.3.5 release version contract
+        run: |
+          python tool/release_contract.py verify-version \
+            --root . \
+            --tag v0.3.5 \
+            --android-version-code 31
+
+  windows-installer-authoring:
+    name: MSI authoring (${{ matrix.arch }})
+    needs: promotion
+    if: *run-ci
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            variant: x64-v2
+            wintun_arch: amd64
+            runner: windows-2025
+          - arch: arm64
+            variant: arm64
+            wintun_arch: arm64
+            runner: windows-11-arm
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install pinned .NET SDK
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 8.0.412
+
+      - name: Compile native setup interface and run inert tests
+        shell: pwsh
+        run: |
+          & ./tool/build_windows_bootstrapper.ps1 `
+            -Variant "${{ matrix.variant }}" `
+            -OutputDirectory (Join-Path $env:RUNNER_TEMP "windows-bootstrapper-${{ matrix.variant }}") `
+            -Test
+
+      - name: Verify complete inert installer authoring matrix
+        shell: pwsh
+        run: |
+          & ./tool/test_windows_installer_authoring.ps1 `
+            -Variant "${{ matrix.variant }}" `
+            -BootstrapperPath (Join-Path $env:RUNNER_TEMP "windows-bootstrapper-${{ matrix.variant }}/usque-setup.exe") `
+            -OutputDirectory (Join-Path $env:RUNNER_TEMP "windows-authoring-${{ matrix.arch }}")
+
+  gate:
+    name: CI / gate
+    if: ${{ always() && (github.event_name != 'pull_request' || !github.event.pull_request.draft) }}
+    needs:
+      - promotion
+      - workflow-lint
+      - rust
+      - tooling-quality
+      - android-host
+      - flutter
+      - flutter-goldens
+      - go-oracle
+      - security-audit
+      - release-contract
+      - macos-package
+      - windows-installer-authoring
+      - linux
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Require every CI job or verified dev CI
+        env:
+          PROMOTION: ${{ needs.promotion.result }}
+          REUSED: ${{ needs.promotion.outputs.reused }}
+          WORKFLOW_LINT: ${{ needs.workflow-lint.result }}
+          RUST: ${{ needs.rust.result }}
+          TOOLING: ${{ needs.tooling-quality.result }}
+          ANDROID_HOST: ${{ needs.android-host.result }}
+          FLUTTER: ${{ needs.flutter.result }}
+          FLUTTER_GOLDENS: ${{ needs.flutter-goldens.result }}
+          GO_ORACLE: ${{ needs.go-oracle.result }}
+          SECURITY_AUDIT: ${{ needs.security-audit.result }}
+          RELEASE_CONTRACT: ${{ needs.release-contract.result }}
+          MACOS_PACKAGE: ${{ needs.macos-package.result }}
+          WINDOWS_AUTHORING: ${{ needs.windows-installer-authoring.result }}
+          LINUX: ${{ needs.linux.result }}
+        run: |
+          set -euo pipefail
+          expected=success
+          if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" == refs/heads/main ]]; then
+            test "$PROMOTION" = success
+            if [[ "$REUSED" == true ]]; then expected=skipped; fi
+          fi
+          for result in \
+            "$WORKFLOW_LINT" \
+            "$RUST" \
+            "$TOOLING" \
+            "$ANDROID_HOST" \
+            "$FLUTTER" \
+            "$FLUTTER_GOLDENS" \
+            "$GO_ORACLE" \
+            "$SECURITY_AUDIT" \
+            "$RELEASE_CONTRACT" \
+            "$MACOS_PACKAGE" \
+            "$LINUX" \
+            "$WINDOWS_AUTHORING"; do
+            test "$result" = "$expected"
+          done

@@ -1,0 +1,1631 @@
+use std::fs::{self, File};
+use std::io::{self, BufReader, BufWriter, Write};
+use std::path::{Path, PathBuf};
+
+use tempfile::NamedTempFile;
+use thiserror::Error;
+
+use std::collections::BTreeMap;
+
+use serde::{Deserialize, Serialize};
+use uuid::Uuid;
+
+use crate::config::{
+    Account, AppConfig, AppPreferences, CURRENT_SCHEMA_VERSION, ConfigError, DirectDnsSettings,
+    DnsMode, EndpointSettings, FrontendSettings, ManagedEndpointIps, OperatingMode, Profile,
+    SharedNetworkSettings,
+};
+use crate::identity::IdentityProvider;
+
+mod file_lock;
+
+#[derive(Debug, Clone)]
+pub struct ConfigStore {
+    path: PathBuf,
+    cache_directory: Option<PathBuf>,
+}
+
+impl ConfigStore {
+    /// Separate execution lease: unlike the JSON transaction lock, this guard
+    /// may survive network registration. Never delete or replace its sidecar.
+    pub fn initial_identity_lease(&self, wait: bool) -> Result<Option<File>, StoreError> {
+        let parent = self
+            .path
+            .parent()
+            .ok_or_else(|| StoreError::MissingParent(self.path.clone()))?;
+        fs::create_dir_all(parent)?;
+        let lease = File::options()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .open(self.path.with_extension("initial-identity.lock"))?;
+        if wait {
+            file_lock::lock_exclusive(&lease)?;
+        } else if let Err(error) = file_lock::try_lock_exclusive(&lease) {
+            if error.kind() == std::io::ErrorKind::WouldBlock {
+                return Ok(None);
+            }
+            return Err(error.into());
+        }
+        Ok(Some(lease))
+    }
+    /// Lock a stable sidecar inode, not the atomically replaced JSON file.
+    /// The OS releases the lock when the guard is dropped or the process exits.
+    pub fn lock_exclusive(&self) -> Result<File, StoreError> {
+        let parent = self
+            .path
+            .parent()
+            .ok_or_else(|| StoreError::MissingParent(self.path.clone()))?;
+        fs::create_dir_all(parent)?;
+        let lock = File::options()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .open(self.path.with_extension("json.lock"))?;
+        file_lock::lock_exclusive(&lock)?;
+        Ok(lock)
+    }
+    /// Nonblocking execution lease. Network workers must remain cancellable
+    /// while another process owns a long-running operation on the same object.
+    pub fn try_lock_exclusive(&self) -> Result<Option<File>, StoreError> {
+        let parent = self
+            .path
+            .parent()
+            .ok_or_else(|| StoreError::MissingParent(self.path.clone()))?;
+        fs::create_dir_all(parent)?;
+        let path = self.path.with_extension("json.lock");
+        match fs::symlink_metadata(&path) {
+            Ok(meta) if meta.file_type().is_symlink() || !meta.is_file() => {
+                return Err(
+                    io::Error::new(io::ErrorKind::InvalidInput, "invalid lease file").into(),
+                );
+            }
+            Ok(_) => (),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => (),
+            Err(error) => return Err(error.into()),
+        }
+        let mut options = File::options();
+        options.read(true).write(true).create(true).truncate(false);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            options
+                .mode(0o600)
+                .custom_flags(libc::O_NOFOLLOW | libc::O_CLOEXEC);
+        }
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::OpenOptionsExt;
+            options.custom_flags(
+                windows_sys::Win32::Storage::FileSystem::FILE_FLAG_OPEN_REPARSE_POINT,
+            );
+        }
+        let lock = options.open(path)?;
+        let meta = lock.metadata()?;
+        if !meta.is_file() || meta.file_type().is_symlink() {
+            return Err(io::Error::new(io::ErrorKind::InvalidInput, "invalid lease file").into());
+        }
+        if let Err(error) = file_lock::try_lock_exclusive(&lock) {
+            if error.kind() == io::ErrorKind::WouldBlock {
+                return Ok(None);
+            }
+            return Err(error.into());
+        }
+        Ok(Some(lock))
+    }
+
+    /// A short read/modify/write transaction. Callers must not perform network
+    /// operations or re-enter this store from the closure.
+    pub fn update<T, E>(
+        &self,
+        change: impl FnOnce(&mut AppConfig) -> Result<T, E>,
+    ) -> Result<(AppConfig, T), E>
+    where
+        E: From<StoreError>,
+    {
+        let _lock = self.lock_exclusive()?;
+        let mut config = self.load_or_default()?;
+        let before = config.clone();
+        let result = change(&mut config)?;
+        crate::scenarios::retire_restore_after_change(&before, &mut config);
+        self.save(&config)?;
+        Ok((config, result))
+    }
+
+    pub fn new(path: impl Into<PathBuf>) -> Self {
+        Self {
+            path: path.into(),
+            cache_directory: None,
+        }
+    }
+
+    /// Keep downloaded rules in the platform cache directory while preserving
+    /// custom configuration/test isolation when no override is supplied.
+    pub fn with_cache_directory(mut self, directory: PathBuf) -> Self {
+        self.cache_directory = Some(directory);
+        self
+    }
+
+    pub fn cache_directory(&self) -> PathBuf {
+        self.cache_directory.clone().unwrap_or_else(|| {
+            self.path
+                .parent()
+                .unwrap_or_else(|| Path::new("."))
+                .to_path_buf()
+        })
+    }
+
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+
+    pub fn backup_path(&self) -> PathBuf {
+        self.path.with_extension("json.bak")
+    }
+
+    pub fn load_or_default(&self) -> Result<AppConfig, StoreError> {
+        if !self.path.exists() {
+            return Ok(AppConfig::default());
+        }
+        self.load()
+    }
+
+    pub fn load(&self) -> Result<AppConfig, StoreError> {
+        let file = File::open(&self.path)?;
+        let value: serde_json::Value = serde_json::from_reader(BufReader::new(file))?;
+        let schema = value
+            .get("schema_version")
+            .and_then(serde_json::Value::as_u64)
+            .unwrap_or(0) as u32;
+        if schema > CURRENT_SCHEMA_VERSION {
+            return Err(StoreError::Config(ConfigError::NewerSchema {
+                found: schema,
+                supported: CURRENT_SCHEMA_VERSION,
+            }));
+        }
+        let config = if schema < 9 {
+            self.back_up_existing()?;
+            let mut legacy: LegacyStoredConfig = serde_json::from_value(value)?;
+            migrate_legacy(&mut legacy)?;
+            let config = AppConfig::from_legacy(legacy);
+            self.save(&config)?;
+            config
+        } else if schema < CURRENT_SCHEMA_VERSION {
+            let mut config: AppConfig = serde_json::from_value(value)?;
+            let preserve_recovery_backup = schema == 11
+                && recover_schema_eleven_managed_endpoint_ips(&mut config, &self.backup_path());
+            if !preserve_recovery_backup {
+                self.back_up_existing()?;
+            }
+            migrate_app_config(&mut config);
+            self.save(&config)?;
+            config
+        } else {
+            serde_json::from_value(value)?
+        };
+        config.validate()?;
+        Ok(config)
+    }
+
+    pub fn save(&self, config: &AppConfig) -> Result<(), StoreError> {
+        config.validate()?;
+        let parent = self
+            .path
+            .parent()
+            .ok_or_else(|| StoreError::MissingParent(self.path.clone()))?;
+        if let Some(profile) = config.active_profile() {
+            profile.validate_geo_cache(&self.cache_directory())?;
+        }
+        fs::create_dir_all(parent)?;
+
+        let mut temporary = NamedTempFile::new_in(parent)?;
+        {
+            let mut writer = BufWriter::new(temporary.as_file_mut());
+            serde_json::to_writer_pretty(&mut writer, config)?;
+            writer.write_all(b"\n")?;
+            writer.flush()?;
+        }
+        temporary.as_file().sync_all()?;
+
+        replace_file(temporary.path(), &self.path)?;
+        let _ = temporary.keep();
+        sync_parent(parent).map_err(StoreError::CommitUncertain)?;
+        Ok(())
+    }
+
+    fn back_up_existing(&self) -> Result<(), StoreError> {
+        if self.path.exists() {
+            fs::copy(&self.path, self.backup_path())?;
+        }
+        Ok(())
+    }
+}
+
+/// Schema 11 intentionally discarded per-account Zero Trust endpoints. Its
+/// migration backup is the only durable source that can still identify the
+/// exact registration-returned address pair, so consume it before the normal
+/// pre-migration backup step could overwrite it.
+///
+/// A recognized pre-schema-11 backup is preserved even when it is incomplete.
+/// Callers can then fail closed and request reauthentication without destroying
+/// the last potentially recoverable artifact.
+fn recover_schema_eleven_managed_endpoint_ips(config: &mut AppConfig, backup_path: &Path) -> bool {
+    let Ok(file) = File::open(backup_path) else {
+        return false;
+    };
+    let Ok(value) = serde_json::from_reader::<_, serde_json::Value>(BufReader::new(file)) else {
+        return false;
+    };
+    let schema = value
+        .get("schema_version")
+        .and_then(serde_json::Value::as_u64)
+        .unwrap_or(0) as u32;
+    if schema >= 11 {
+        return false;
+    }
+
+    let recovered = if schema < 9 {
+        serde_json::from_value::<LegacyStoredConfig>(value)
+            .ok()
+            .map(|legacy| {
+                legacy
+                    .profiles
+                    .into_iter()
+                    .map(|profile| {
+                        (
+                            profile.id,
+                            ManagedEndpointIps::from_endpoint(&profile.endpoint),
+                        )
+                    })
+                    .collect::<BTreeMap<_, _>>()
+            })
+    } else {
+        serde_json::from_value::<AppConfig>(value)
+            .ok()
+            .map(|backup| {
+                backup
+                    .profiles
+                    .into_iter()
+                    .filter_map(|account| {
+                        account
+                            .managed_endpoint_ips
+                            .map(|endpoint| (account.id, endpoint))
+                    })
+                    .collect::<BTreeMap<_, _>>()
+            })
+    };
+
+    if let Some(recovered) = recovered {
+        let zero_trust_ids = config
+            .identity_bindings
+            .iter()
+            .filter_map(|(profile_id, provider)| {
+                matches!(provider, IdentityProvider::ZeroTrust { .. }).then_some(*profile_id)
+            })
+            .collect::<std::collections::HashSet<_>>();
+        for account in &mut config.profiles {
+            if account.managed_endpoint_ips.is_none()
+                && zero_trust_ids.contains(&account.id)
+                && let Some(endpoint) = recovered
+                    .get(&account.id)
+                    .filter(|endpoint| endpoint.matches_zero_trust_contract())
+            {
+                account.managed_endpoint_ips = Some(endpoint.clone());
+            }
+        }
+    }
+    true
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct LegacyStoredConfig {
+    schema_version: u32,
+    active_profile_id: Option<Uuid>,
+    #[serde(default)]
+    network: SharedNetworkSettings,
+    profiles: Vec<Profile>,
+    preferences: AppPreferences,
+    #[serde(default)]
+    identity_bindings: BTreeMap<Uuid, IdentityProvider>,
+    #[serde(default)]
+    pending_identity_deletions: Vec<Uuid>,
+    #[serde(default)]
+    pending_identity_local_deletions: Vec<Uuid>,
+    #[serde(default)]
+    pending_identity_creations: Vec<Uuid>,
+}
+
+impl AppConfig {
+    fn from_legacy(legacy: LegacyStoredConfig) -> Self {
+        let identity_bindings = legacy.identity_bindings;
+        let mut network = legacy.network;
+        if network.endpoint.is_zero_trust_managed() {
+            network.endpoint = legacy
+                .profiles
+                .iter()
+                .find(|profile| !profile.endpoint.is_zero_trust_managed())
+                .map(|profile| profile.endpoint.clone())
+                .unwrap_or_default();
+        }
+        network.endpoint.selection = crate::EndpointSelection::Custom;
+        network
+            .routing
+            .migrate_direct(&mut network.split_exclusions, &mut network.bypass_domains);
+        Self {
+            schema_version: CURRENT_SCHEMA_VERSION,
+            active_profile_id: legacy.active_profile_id,
+            network,
+            scenarios: Vec::new(),
+            scenario_selection: None,
+            last_scenario_switch: None,
+            profiles: legacy
+                .profiles
+                .into_iter()
+                .map(|profile| {
+                    let bound_zero_trust = matches!(
+                        identity_bindings.get(&profile.id),
+                        Some(IdentityProvider::ZeroTrust { .. })
+                    );
+                    let managed_endpoint_ips = (bound_zero_trust
+                        || profile.endpoint.is_zero_trust_managed())
+                    .then(|| ManagedEndpointIps::from_endpoint(&profile.endpoint));
+                    Account {
+                        id: profile.id,
+                        name: profile.name,
+                        managed_endpoint_ips,
+                        zero_trust_endpoint_override: None,
+                    }
+                })
+                .collect(),
+            preferences: legacy.preferences,
+            identity_bindings,
+            pending_identity_deletions: legacy.pending_identity_deletions,
+            pending_identity_local_deletions: legacy.pending_identity_local_deletions,
+            pending_identity_creations: legacy.pending_identity_creations,
+            pending_identity_replacements: Default::default(),
+            initial_identity_operation: None,
+        }
+    }
+}
+
+fn migrate_legacy(config: &mut LegacyStoredConfig) -> Result<(), StoreError> {
+    while config.schema_version < 8 {
+        match config.schema_version {
+            0 => config.schema_version = 1,
+            1 => {
+                config.preferences.profiles_migrated_from_flutter = false;
+                config.schema_version = 2;
+            }
+            2 => {
+                config.pending_identity_deletions.clear();
+                config.schema_version = 3;
+            }
+            3 => {
+                for profile in &mut config.profiles {
+                    if profile.mode == OperatingMode::Vpn && profile.dns_mode == DnsMode::System {
+                        profile.dns_mode = DnsMode::Tunnel;
+                    }
+                }
+                config.schema_version = 4;
+            }
+            4 => {
+                config.pending_identity_creations.clear();
+                config.schema_version = 5;
+            }
+            5 => {
+                for profile in &mut config.profiles {
+                    profile.frontends = FrontendSettings::platform_default();
+                    profile.mode = OperatingMode::legacy_platform_default();
+                    profile.auto_connect = false;
+                    profile.proxy.system_proxy = false;
+                    if cfg!(windows)
+                        && !profile
+                            .proxy
+                            .http_listeners
+                            .iter()
+                            .any(|listener| listener.ip().is_loopback())
+                    {
+                        profile
+                            .proxy
+                            .http_listeners
+                            .push("127.0.0.1:8080".parse().expect("static listener"));
+                    }
+                }
+                config.schema_version = 6;
+            }
+            6 => {
+                for profile in &mut config.profiles {
+                    profile.proxy.normalize_auth();
+                }
+                config.schema_version = 7;
+            }
+            7 => {
+                let source = config
+                    .active_profile_id
+                    .and_then(|id| {
+                        config
+                            .profiles
+                            .iter()
+                            .find(|profile| profile.id == id)
+                            .cloned()
+                    })
+                    .unwrap_or_default();
+                config.network = SharedNetworkSettings::from_profile(&source);
+                config.schema_version = 8;
+            }
+            found => {
+                return Err(StoreError::UnsupportedMigration {
+                    found,
+                    target: CURRENT_SCHEMA_VERSION,
+                });
+            }
+        }
+    }
+    Ok(())
+}
+
+fn migrate_app_config(config: &mut AppConfig) {
+    if config.schema_version < 10 {
+        config.network.geo_direct_countries.clear();
+        config.schema_version = 10;
+    }
+    if config.schema_version < 11 {
+        // The shared network endpoint is already the Consumer/default value in
+        // schema 9 and 10. Repair any out-of-contract legacy copy before schema
+        // 12 restores only the registration-owned Zero Trust address pair.
+        if config.network.endpoint.is_zero_trust_managed() {
+            config.network.endpoint = EndpointSettings::default();
+        }
+        config.schema_version = 11;
+    }
+    if config.schema_version < 12 {
+        config.schema_version = 12;
+    }
+    if config.schema_version < 13 {
+        config.network.direct_dns = DirectDnsSettings::default();
+        config.schema_version = 13;
+    }
+    if config.schema_version < 14 {
+        // The field's serde default preserves CUBIC for pre-selection configs.
+        config.schema_version = 14;
+    }
+    if config.schema_version < 15 {
+        // Migration never opts an existing account into an experimental path.
+        config.network.data_plane = crate::DataPlaneMode::ConnectIp;
+        config.schema_version = 15;
+    }
+    if config.schema_version < 16 {
+        // Missing fields default to false; never enable traffic filtering on upgrade.
+        config.schema_version = 16;
+    }
+    if config.schema_version < 17 {
+        config.network.chain_exit = Some(crate::chain_exit::ChainExitSettings {
+            enabled: config.network.vpn_gate.enabled,
+            source: if config.network.vpn_gate.selection.is_some() {
+                crate::chain_exit::ChainSource::VpnGate
+            } else {
+                crate::chain_exit::ChainSource::OpenvpnCustom
+            },
+            profile_id: None,
+            revision: None,
+            endpoint_override: None,
+            proton_server_id: None,
+        });
+        config.schema_version = 17;
+    }
+    if config.schema_version < 18 {
+        config.schema_version = 18;
+    }
+    if config.schema_version < 19 {
+        config.network.bypass_domains.clear();
+        config.schema_version = 19;
+    }
+    if config.schema_version < 20 {
+        // Preserve every existing manually selected endpoint, including the
+        // old default pair. Only new configurations opt into racing.
+        config.network.endpoint.selection = crate::EndpointSelection::Custom;
+        config.schema_version = 20;
+    }
+    if config.schema_version < 21 {
+        config.initial_identity_operation = None;
+        config.schema_version = 21;
+    }
+    if config.schema_version < 22 {
+        config.network.warp_dns = crate::WarpDnsSettings::default();
+        config.schema_version = 22;
+    }
+    if config.schema_version < 23 {
+        for account in &mut config.profiles {
+            account.zero_trust_endpoint_override = None;
+        }
+        config.schema_version = 23;
+    }
+    if config.schema_version < 24 {
+        config.network.routing.migrate_direct(
+            &mut config.network.split_exclusions,
+            &mut config.network.bypass_domains,
+        );
+        config.schema_version = 24;
+    }
+    if config.schema_version < 25 {
+        config.network.tls_fingerprint = crate::TlsFingerprint::default();
+        config.schema_version = 25;
+    }
+    if config.schema_version < 26 {
+        config.network.endpoint.preset_region = None;
+        config.schema_version = 26;
+    }
+    if config.schema_version < 27 {
+        // Scene fields default to an empty library and no selection when
+        // loading the configurations that predate this feature.
+        config.schema_version = 27;
+    }
+    if config.schema_version < 28 {
+        // Versions before schema 28 had no user-selected connection count.
+        // Apply the current default; preserve explicit counts in newer schemas.
+        config.network.masque_connections = crate::config::default_masque_connections();
+        config.schema_version = 28;
+    }
+}
+
+#[cfg(not(windows))]
+fn replace_file(source: &Path, destination: &Path) -> io::Result<()> {
+    fs::rename(source, destination)
+}
+
+#[cfg(windows)]
+fn replace_file(source: &Path, destination: &Path) -> io::Result<()> {
+    use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::Storage::FileSystem::{
+        MOVEFILE_REPLACE_EXISTING, MOVEFILE_WRITE_THROUGH, MoveFileExW,
+    };
+
+    let source: Vec<u16> = source
+        .as_os_str()
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect();
+    let destination: Vec<u16> = destination
+        .as_os_str()
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect();
+    // SAFETY: source and destination are null-terminated wide paths that outlive
+    // the synchronous MoveFileExW call.
+    let result = unsafe {
+        MoveFileExW(
+            source.as_ptr(),
+            destination.as_ptr(),
+            MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH,
+        )
+    };
+    if result == 0 {
+        Err(io::Error::last_os_error())
+    } else {
+        Ok(())
+    }
+}
+
+fn sync_parent(parent: &Path) -> io::Result<()> {
+    #[cfg(unix)]
+    {
+        File::open(parent)?.sync_all()
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = parent;
+        Ok(())
+    }
+}
+
+#[derive(Debug, Error)]
+pub enum StoreError {
+    #[error("configuration replacement completed but durability is unconfirmed: {0}")]
+    CommitUncertain(io::Error),
+    #[error("network settings were rejected: {0}")]
+    NetworkSettings(String),
+    #[error("configuration I/O failed: {0}")]
+    Io(#[from] io::Error),
+    #[error("configuration JSON is invalid: {0}")]
+    Json(#[from] serde_json::Error),
+    #[error("configuration is invalid: {0}")]
+    Config(#[from] ConfigError),
+    #[error("configuration path has no parent: {0}")]
+    MissingParent(PathBuf),
+    #[error("cannot migrate configuration schema {found} to {target}")]
+    UnsupportedMigration { found: u32, target: u32 },
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn schema_25_migrates_without_a_preset_and_schema_26_preserves_region() {
+        let directory = tempfile::tempdir().unwrap();
+        let store = super::ConfigStore::new(directory.path().join("config.json"));
+        let config = crate::AppConfig {
+            schema_version: 25,
+            ..Default::default()
+        };
+        let mut value = serde_json::to_value(&config).unwrap();
+        value["network"]["endpoint"]
+            .as_object_mut()
+            .unwrap()
+            .remove("preset_region");
+        std::fs::write(store.path(), serde_json::to_vec(&value).unwrap()).unwrap();
+        let mut loaded = store.load().unwrap();
+        assert_eq!(loaded.schema_version, crate::config::CURRENT_SCHEMA_VERSION);
+        assert_eq!(loaded.network.endpoint.preset_region, None);
+        loaded.network.endpoint.selection = crate::EndpointSelection::Custom;
+        loaded.network.endpoint.preset_region = Some(crate::EndpointPresetRegion::Fi);
+        loaded.network.ip_policy = crate::IpPolicy::Ipv6Only;
+        store.save(&loaded).unwrap();
+        assert_eq!(store.load().unwrap(), loaded);
+    }
+
+    #[test]
+    fn schema_24_migrates_with_chrome155_and_persists_explicit_unsafe_selection() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("config.json");
+        let config = crate::AppConfig {
+            schema_version: 24,
+            ..Default::default()
+        };
+        let mut json = serde_json::to_value(config).unwrap();
+        json["network"]
+            .as_object_mut()
+            .unwrap()
+            .remove("tls_fingerprint");
+        std::fs::write(&path, serde_json::to_vec(&json).unwrap()).unwrap();
+        let store = super::ConfigStore::new(path);
+        let mut loaded = store.load().unwrap();
+        assert_eq!(loaded.schema_version, CURRENT_SCHEMA_VERSION);
+        assert_eq!(
+            loaded.network.tls_fingerprint,
+            crate::TlsFingerprint::Chrome155
+        );
+        loaded.network.tls_fingerprint = crate::TlsFingerprint::Default;
+        store.save(&loaded).unwrap();
+        assert_eq!(
+            store.load().unwrap().network.tls_fingerprint,
+            crate::TlsFingerprint::Default
+        );
+    }
+
+    #[test]
+    fn schema_23_moves_targets_to_stable_shared_routing_rules() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("config.json");
+        let mut config = crate::AppConfig {
+            schema_version: 23,
+            ..Default::default()
+        };
+        config.network.bypass_domains = vec!["Example.COM.".into()];
+        config.network.split_exclusions = vec!["192.0.2.0/24".parse().unwrap()];
+        std::fs::write(&path, serde_json::to_vec(&config).unwrap()).unwrap();
+        let store = super::ConfigStore::new(path);
+        let loaded = store.load().unwrap();
+        assert_eq!(loaded.schema_version, CURRENT_SCHEMA_VERSION);
+        assert!(loaded.network.bypass_domains.is_empty());
+        assert!(loaded.network.split_exclusions.is_empty());
+        assert_eq!(loaded.network.routing.rules.len(), 2);
+        assert!(
+            loaded
+                .network
+                .routing
+                .rules
+                .iter()
+                .all(|rule| rule.action == crate::RoutingAction::Direct)
+        );
+        assert!(!loaded.network.routing.ads_enabled);
+        assert_eq!(
+            store.load().unwrap().network.routing,
+            loaded.network.routing
+        );
+        assert!(loaded.active_profile().unwrap().needs_domain_routing());
+    }
+
+    #[test]
+    fn initial_execution_lease_is_shared_and_released_with_its_owner() {
+        let directory = tempfile::tempdir().unwrap();
+        let store = super::ConfigStore::new(directory.path().join("config.json"));
+        let owner = store.initial_identity_lease(false).unwrap().unwrap();
+        assert!(
+            store
+                .clone()
+                .initial_identity_lease(false)
+                .unwrap()
+                .is_none()
+        );
+        drop(owner);
+        assert!(store.initial_identity_lease(false).unwrap().is_some());
+    }
+
+    #[test]
+    fn schema_twenty_migrates_without_an_initial_operation() {
+        let directory = tempfile::tempdir().unwrap();
+        let store = super::ConfigStore::new(directory.path().join("config.json"));
+        let config = crate::AppConfig {
+            schema_version: 20,
+            ..Default::default()
+        };
+        store.save(&config).unwrap();
+        let loaded = store.load().unwrap();
+        assert_eq!(loaded.schema_version, CURRENT_SCHEMA_VERSION);
+        assert!(loaded.initial_identity_operation.is_none());
+        assert_eq!(loaded.profiles, config.profiles);
+        assert_eq!(loaded.network, config.network);
+    }
+
+    #[test]
+    fn zero_trust_override_persists_and_schema_twenty_two_retains_registration() {
+        let directory = tempfile::tempdir().unwrap();
+        let store = super::ConfigStore::new(directory.path().join("config.json"));
+        let mut config = crate::AppConfig::default();
+        let id = config.active_profile_id.unwrap();
+        let registered = ManagedEndpointIps {
+            ipv4: "162.159.197.2".parse().unwrap(),
+            ipv6: "2606:4700:102::2".parse().unwrap(),
+        };
+        config
+            .set_managed_endpoint_ips(id, registered.clone())
+            .unwrap();
+        config.schema_version = 22;
+        store.save(&config).unwrap();
+        let mut loaded = store.load().unwrap();
+        assert_eq!(loaded.schema_version, CURRENT_SCHEMA_VERSION);
+        assert_eq!(
+            loaded.account(id).unwrap().managed_endpoint_ips,
+            Some(registered.clone())
+        );
+        assert!(
+            loaded
+                .account(id)
+                .unwrap()
+                .zero_trust_endpoint_override
+                .is_none()
+        );
+        let custom = ManagedEndpointIps {
+            ipv4: "192.0.2.45".parse().unwrap(),
+            ipv6: "2001:db8::45".parse().unwrap(),
+        };
+        loaded.account_mut(id).unwrap().zero_trust_endpoint_override = Some(custom.clone());
+        store.save(&loaded).unwrap();
+        let restored = store.load().unwrap();
+        assert_eq!(
+            restored.account(id).unwrap().managed_endpoint_ips,
+            Some(registered.clone())
+        );
+        assert_eq!(
+            restored.active_profile().unwrap().endpoint.ipv4,
+            custom.ipv4
+        );
+        assert_eq!(
+            restored.account(id).unwrap().zero_trust_endpoint_override,
+            Some(custom)
+        );
+        loaded.set_managed_endpoint_ips(id, registered).unwrap();
+        assert!(
+            loaded
+                .account(id)
+                .unwrap()
+                .zero_trust_endpoint_override
+                .is_none()
+        );
+    }
+    use super::*;
+
+    fn open_lock_probe(store: &ConfigStore) -> File {
+        File::options()
+            .read(true)
+            .write(true)
+            .open(store.path().with_extension("json.lock"))
+            .unwrap()
+    }
+
+    #[test]
+    fn sidecar_lock_survives_config_replacement_and_releases_on_drop() {
+        let directory = tempfile::tempdir().unwrap();
+        let store = ConfigStore::new(directory.path().join("usque_config/profiles-v2.json"));
+        let guard = store.lock_exclusive().unwrap();
+        assert!(!store.path().exists());
+        let probe = open_lock_probe(&store);
+        assert_eq!(
+            file_lock::try_lock_exclusive(&probe).unwrap_err().kind(),
+            io::ErrorKind::WouldBlock
+        );
+
+        let mut config = AppConfig::default();
+        store.save(&config).unwrap();
+        config.network.mtu = 1400;
+        store.save(&config).unwrap();
+        let replacement_probe = open_lock_probe(&store);
+        assert_eq!(
+            file_lock::try_lock_exclusive(&replacement_probe)
+                .unwrap_err()
+                .kind(),
+            io::ErrorKind::WouldBlock
+        );
+
+        drop(guard);
+        // The parallel process-exit fixture can fork while this guard is open.
+        // On Unix the child briefly retains its open-file-description lock
+        // until exec closes CLOEXEC descriptors. Require release within a
+        // bounded interval, while still rejecting every non-contention error.
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+        loop {
+            match file_lock::try_lock_exclusive(&replacement_probe) {
+                Ok(()) => break,
+                Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
+                    assert!(
+                        std::time::Instant::now() < deadline,
+                        "dropped guard retained lock"
+                    );
+                    std::thread::sleep(std::time::Duration::from_millis(1));
+                }
+                Err(error) => panic!("released lock could not be acquired: {error}"),
+            }
+        }
+        assert_eq!(store.load().unwrap(), config);
+    }
+
+    #[test]
+    fn failed_lock_never_runs_a_transaction_or_changes_saved_data() {
+        let directory = tempfile::tempdir().unwrap();
+        let store = ConfigStore::new(directory.path().join("profiles-v2.json"));
+        store.save(&AppConfig::default()).unwrap();
+        let original = fs::read(store.path()).unwrap();
+        fs::create_dir(store.path().with_extension("json.lock")).unwrap();
+
+        let mut called = false;
+        let result = store.update::<(), StoreError>(|config| {
+            called = true;
+            config.network.mtu = 1400;
+            Ok(())
+        });
+        assert!(matches!(result, Err(StoreError::Io(_))));
+        assert!(!called);
+        assert_eq!(fs::read(store.path()).unwrap(), original);
+    }
+
+    // This inert subprocess only locks a file inside the parent test's tempdir.
+    // It must be terminated while holding the lock to exercise OS cleanup,
+    // without running Rust destructors or touching real application state.
+    #[test]
+    fn profile_lock_child_process() {
+        let Some(path) = std::env::var_os("USQUE_TEST_PROFILE_LOCK_PATH") else {
+            return;
+        };
+        let store = ConfigStore::new(PathBuf::from(path));
+        let _guard = store.lock_exclusive().unwrap();
+        fs::write(store.path().with_extension("ready"), b"locked").unwrap();
+        loop {
+            std::thread::park();
+        }
+    }
+
+    #[test]
+    fn sidecar_lock_is_released_when_its_process_is_terminated() {
+        use std::process::{Child, Command, Stdio};
+        use std::time::{Duration, Instant};
+
+        struct ReapChild(Child);
+        impl Drop for ReapChild {
+            fn drop(&mut self) {
+                let _ = self.0.kill();
+                let _ = self.0.wait();
+            }
+        }
+
+        let directory = tempfile::tempdir().unwrap();
+        let store = ConfigStore::new(directory.path().join("profiles-v2.json"));
+        let ready = store.path().with_extension("ready");
+        let mut child = ReapChild(
+            Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", "storage::tests::profile_lock_child_process"])
+                .env("USQUE_TEST_PROFILE_LOCK_PATH", store.path())
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .spawn()
+                .unwrap(),
+        );
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while !ready.exists() {
+            assert!(child.0.try_wait().unwrap().is_none(), "lock child exited");
+            assert!(Instant::now() < deadline, "lock child did not become ready");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+
+        let probe = open_lock_probe(&store);
+        assert_eq!(
+            file_lock::try_lock_exclusive(&probe).unwrap_err().kind(),
+            io::ErrorKind::WouldBlock
+        );
+        child.0.kill().unwrap();
+        child.0.wait().unwrap();
+        file_lock::try_lock_exclusive(&probe).unwrap();
+    }
+
+    #[test]
+    fn concurrent_transactions_merge_the_latest_file() {
+        let directory = tempfile::tempdir().unwrap();
+        let store = ConfigStore::new(directory.path().join("config.json"));
+        store.save(&AppConfig::default()).unwrap();
+        std::thread::scope(|scope| {
+            for index in 0..12 {
+                let store = store.clone();
+                scope.spawn(move || {
+                    store
+                        .update::<_, StoreError>(|config| {
+                            config.insert_account(
+                                Uuid::new_v4(),
+                                format!("Account {index}"),
+                                None,
+                            )?;
+                            Ok(())
+                        })
+                        .unwrap();
+                });
+            }
+        });
+        assert_eq!(store.load().unwrap().profiles.len(), 13);
+    }
+
+    #[test]
+    fn rejected_transaction_leaves_the_file_unchanged() {
+        let directory = tempfile::tempdir().unwrap();
+        let store = ConfigStore::new(directory.path().join("config.json"));
+        let original = AppConfig::default();
+        store.save(&original).unwrap();
+        assert!(
+            store
+                .update::<(), StoreError>(|config| {
+                    config.network.mtu = 1400;
+                    Err(StoreError::NetworkSettings("rejected".into()))
+                })
+                .is_err()
+        );
+        assert_eq!(store.load().unwrap(), original);
+    }
+
+    #[test]
+    fn save_and_load_round_trip() {
+        let directory = tempfile::tempdir().unwrap();
+        let store = ConfigStore::new(directory.path().join("config.json"));
+        let config = AppConfig::default();
+        store.save(&config).unwrap();
+        assert_eq!(store.load().unwrap(), config);
+    }
+
+    #[test]
+    fn missing_file_returns_defaults_without_creating_plaintext_secrets() {
+        let directory = tempfile::tempdir().unwrap();
+        let store = ConfigStore::new(directory.path().join("config.json"));
+        let config = store.load_or_default().unwrap();
+        assert_eq!(config.schema_version, CURRENT_SCHEMA_VERSION);
+        assert!(!store.path().exists());
+        assert_eq!(
+            config.network.endpoint.selection,
+            crate::EndpointSelection::Automatic
+        );
+    }
+
+    #[test]
+    fn schema_nineteen_preserves_manual_endpoints_and_backup() {
+        for custom in [false, true] {
+            let directory = tempfile::tempdir().unwrap();
+            let store = ConfigStore::new(directory.path().join("config.json"));
+            let mut config = AppConfig {
+                schema_version: 19,
+                ..AppConfig::default()
+            };
+            if custom {
+                config.network.endpoint.ipv4 = "192.0.2.42".parse().unwrap();
+                config.network.endpoint.port = 8443;
+                config.network.endpoint.sni = "shared.example.com".into();
+            }
+            let mut legacy = serde_json::to_value(&config).unwrap();
+            legacy["network"]["endpoint"]
+                .as_object_mut()
+                .unwrap()
+                .remove("selection");
+            fs::write(store.path(), serde_json::to_vec(&legacy).unwrap()).unwrap();
+            let migrated = store.load().unwrap();
+            assert_eq!(migrated.schema_version, CURRENT_SCHEMA_VERSION);
+            assert_eq!(
+                migrated.network.endpoint.selection,
+                crate::EndpointSelection::Custom
+            );
+            assert_eq!(migrated.network.endpoint.ipv4, config.network.endpoint.ipv4);
+            assert_eq!(migrated.network.endpoint.port, config.network.endpoint.port);
+            assert_eq!(migrated.network.endpoint.sni, config.network.endpoint.sni);
+            assert_eq!(store.load().unwrap(), migrated);
+            let backup: serde_json::Value =
+                serde_json::from_slice(&fs::read(store.backup_path()).unwrap()).unwrap();
+            assert_eq!(backup, legacy);
+        }
+    }
+
+    fn fat_legacy(schema_version: u32) -> LegacyStoredConfig {
+        let profile = Profile::default();
+        LegacyStoredConfig {
+            schema_version,
+            active_profile_id: Some(profile.id),
+            network: SharedNetworkSettings::default(),
+            profiles: vec![profile],
+            preferences: AppPreferences::default(),
+            identity_bindings: BTreeMap::new(),
+            pending_identity_deletions: Vec::new(),
+            pending_identity_local_deletions: Vec::new(),
+            pending_identity_creations: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn schema_one_is_backed_up_and_migrated_to_the_rust_profile_marker() {
+        let directory = tempfile::tempdir().unwrap();
+        let store = ConfigStore::new(directory.path().join("config.json"));
+        let mut legacy = serde_json::to_value(fat_legacy(1)).unwrap();
+        legacy["preferences"]
+            .as_object_mut()
+            .unwrap()
+            .remove("profiles_migrated_from_flutter");
+        legacy
+            .as_object_mut()
+            .unwrap()
+            .remove("pending_identity_deletions");
+        fs::write(store.path(), serde_json::to_vec_pretty(&legacy).unwrap()).unwrap();
+
+        let migrated = store.load().unwrap();
+
+        assert_eq!(migrated.schema_version, CURRENT_SCHEMA_VERSION);
+        assert!(!migrated.preferences.profiles_migrated_from_flutter);
+        let backup: serde_json::Value =
+            serde_json::from_slice(&fs::read(store.backup_path()).unwrap()).unwrap();
+        assert_eq!(backup["schema_version"], 1);
+    }
+
+    #[test]
+    fn schema_six_applies_platform_frontend_defaults() {
+        let directory = tempfile::tempdir().unwrap();
+        let store = ConfigStore::new(directory.path().join("config.json"));
+        let mut legacy = fat_legacy(1);
+        legacy.profiles[0].mode = OperatingMode::Socks5;
+        legacy.profiles[0].proxy.system_proxy = true;
+        fs::write(store.path(), serde_json::to_vec_pretty(&legacy).unwrap()).unwrap();
+
+        let migrated = store.load().unwrap();
+        let profile = migrated.active_profile().unwrap();
+
+        assert_eq!(migrated.schema_version, CURRENT_SCHEMA_VERSION);
+        assert_eq!(profile.mode, OperatingMode::Vpn);
+        assert_eq!(profile.frontends, FrontendSettings::platform_default());
+        assert!(!profile.proxy.system_proxy);
+        let backup: serde_json::Value =
+            serde_json::from_slice(&fs::read(store.backup_path()).unwrap()).unwrap();
+        assert_eq!(backup["profiles"][0]["proxy"]["system_proxy"], true);
+    }
+
+    #[test]
+    fn schema_three_migrates_vpn_system_dns_to_tunnel_dns() {
+        let directory = tempfile::tempdir().unwrap();
+        let store = ConfigStore::new(directory.path().join("config.json"));
+        let mut legacy = fat_legacy(3);
+        legacy.profiles[0].mode = OperatingMode::Vpn;
+        legacy.profiles[0].dns_mode = DnsMode::System;
+        fs::write(store.path(), serde_json::to_vec_pretty(&legacy).unwrap()).unwrap();
+
+        let migrated = store.load().unwrap();
+
+        assert_eq!(migrated.schema_version, CURRENT_SCHEMA_VERSION);
+        assert_eq!(migrated.active_profile().unwrap().dns_mode, DnsMode::Tunnel);
+        let backup: serde_json::Value =
+            serde_json::from_slice(&fs::read(store.backup_path()).unwrap()).unwrap();
+        assert_eq!(backup["schema_version"], 3);
+        assert_eq!(backup["profiles"][0]["dns_mode"], "system");
+    }
+
+    #[test]
+    fn schema_five_resets_auto_connect_and_keeps_custom_listeners() {
+        let directory = tempfile::tempdir().unwrap();
+        let store = ConfigStore::new(directory.path().join("config.json"));
+        let mut legacy = fat_legacy(5);
+        legacy.profiles[0].auto_connect = true;
+        legacy.profiles[0].proxy.http_listeners = vec!["192.0.2.5:9090".parse().unwrap()];
+        fs::write(store.path(), serde_json::to_vec_pretty(&legacy).unwrap()).unwrap();
+
+        let migrated = store.load().unwrap();
+        let profiles = migrated.runtime_profiles();
+
+        assert!(!profiles[0].auto_connect);
+        assert!(
+            profiles[0]
+                .proxy
+                .http_listeners
+                .contains(&"192.0.2.5:9090".parse().unwrap())
+        );
+        if cfg!(windows) {
+            assert!(
+                profiles[0]
+                    .proxy
+                    .http_listeners
+                    .contains(&"127.0.0.1:8080".parse().unwrap())
+            );
+        }
+        let saved: serde_json::Value =
+            serde_json::from_slice(&fs::read(store.path()).unwrap()).unwrap();
+        assert!(saved["profiles"][0].get("mtu").is_none());
+        assert!(saved["profiles"][0].get("frontends").is_none());
+    }
+
+    #[test]
+    fn schema_seven_keeps_username_and_never_writes_password_bytes() {
+        let directory = tempfile::tempdir().unwrap();
+        let store = ConfigStore::new(directory.path().join("config.json"));
+        let mut legacy = fat_legacy(6);
+        legacy.profiles[0].proxy.auth_username = Some("lan-user".to_owned());
+        legacy.profiles[0].proxy.auth_password =
+            Some(zeroize::Zeroizing::new(b"super-secret-pass".to_vec()));
+        fs::write(store.path(), serde_json::to_vec_pretty(&legacy).unwrap()).unwrap();
+
+        let migrated = store.load().unwrap();
+        assert_eq!(migrated.schema_version, CURRENT_SCHEMA_VERSION);
+        assert_eq!(
+            migrated.network.proxy.auth_username.as_deref(),
+            Some("lan-user")
+        );
+        assert!(migrated.network.proxy.auth_password.is_none());
+
+        store.save(&migrated).unwrap();
+        let json = fs::read_to_string(store.path()).unwrap();
+        assert!(json.contains("\"auth_username\": \"lan-user\""));
+        assert!(!json.to_ascii_lowercase().contains("password"));
+        assert!(!json.contains("super-secret-pass"));
+        let reloaded: serde_json::Value = serde_json::from_str(&json).unwrap();
+        assert_eq!(reloaded["network"]["proxy"]["auth_username"], "lan-user");
+        assert!(
+            reloaded["network"]["proxy"]
+                .as_object()
+                .unwrap()
+                .keys()
+                .all(|key| !key.to_ascii_lowercase().contains("password"))
+        );
+    }
+
+    #[test]
+    fn schema_eight_fat_profiles_become_slim_accounts() {
+        let directory = tempfile::tempdir().unwrap();
+        let store = ConfigStore::new(directory.path().join("config.json"));
+        let mut legacy = fat_legacy(8);
+        legacy.network.mtu = 1400;
+        legacy.profiles[0].mtu = 1500;
+        let zero_trust = Profile {
+            id: uuid::Uuid::new_v4(),
+            name: "Work".to_owned(),
+            endpoint: EndpointSettings {
+                ipv4: "162.159.197.8".parse().unwrap(),
+                ipv6: "2606:4700:102::8".parse().unwrap(),
+                port: 443,
+                sni: "zt-masque.cloudflareclient.com".to_owned(),
+                selection: crate::EndpointSelection::Custom,
+                preset_region: None,
+            },
+            ..Profile::default()
+        };
+        legacy.identity_bindings.insert(
+            zero_trust.id,
+            IdentityProvider::ZeroTrust {
+                organization: "example-team".to_owned(),
+            },
+        );
+        legacy.network.endpoint = zero_trust.endpoint.clone();
+        legacy.profiles.push(zero_trust.clone());
+        fs::write(store.path(), serde_json::to_vec_pretty(&legacy).unwrap()).unwrap();
+
+        let migrated = store.load().unwrap();
+        assert_eq!(migrated.schema_version, CURRENT_SCHEMA_VERSION);
+        assert_eq!(migrated.network.mtu, 1400);
+        assert!(!migrated.network.endpoint.is_zero_trust_managed());
+        let migrated_zero_trust = migrated.runtime_profile(zero_trust.id).unwrap();
+        assert_eq!(migrated_zero_trust.endpoint.ipv4, zero_trust.endpoint.ipv4);
+        assert_eq!(migrated_zero_trust.endpoint.ipv6, zero_trust.endpoint.ipv6);
+        assert_eq!(
+            migrated_zero_trust.endpoint.port,
+            migrated.network.endpoint.port
+        );
+        assert_eq!(
+            migrated_zero_trust.endpoint.sni,
+            migrated.network.endpoint.sni
+        );
+        assert_eq!(migrated.active_profile().unwrap().mtu, 1400);
+
+        let saved: serde_json::Value =
+            serde_json::from_slice(&fs::read(store.path()).unwrap()).unwrap();
+        assert!(saved["profiles"][0].get("mtu").is_none());
+        assert!(saved["profiles"][0].get("frontends").is_none());
+        assert!(saved["profiles"][1].get("managed_endpoint").is_none());
+        assert!(saved["profiles"][1].get("managed_endpoint_ips").is_some());
+    }
+
+    #[test]
+    fn schema_eighteen_preserves_existing_bypass_and_country_selection() {
+        let mut config = AppConfig {
+            schema_version: 18,
+            ..Default::default()
+        };
+        config.network.geo_direct_countries = vec!["CN".into()];
+        config.network.split_exclusions = vec!["192.0.2.0/24".parse().unwrap()];
+        let mut value = serde_json::to_value(&config).unwrap();
+        value["network"]
+            .as_object_mut()
+            .unwrap()
+            .remove("bypass_domains");
+        let mut legacy: AppConfig = serde_json::from_value(value).unwrap();
+        migrate_app_config(&mut legacy);
+        assert_eq!(legacy.schema_version, CURRENT_SCHEMA_VERSION);
+        assert_eq!(legacy.network.geo_direct_countries, ["CN"]);
+        assert!(legacy.network.split_exclusions.is_empty());
+        assert_eq!(legacy.network.routing.rules[0].target, "192.0.2.0/24");
+        assert_eq!(
+            legacy.network.routing.rules[0].action,
+            crate::RoutingAction::Direct
+        );
+        assert!(legacy.network.bypass_domains.is_empty());
+    }
+
+    #[test]
+    fn schema_nine_migrates_to_empty_geo_direct_countries() {
+        let directory = tempfile::tempdir().unwrap();
+        let store = ConfigStore::new(directory.path().join("config.json"));
+        let config = AppConfig {
+            schema_version: 9,
+            ..AppConfig::default()
+        };
+        let mut value = serde_json::to_value(&config).unwrap();
+        value.as_object_mut().unwrap().remove("schema_version");
+        value["schema_version"] = serde_json::json!(9);
+        value["network"]
+            .as_object_mut()
+            .unwrap()
+            .remove("geo_direct_countries");
+        fs::write(store.path(), serde_json::to_vec_pretty(&value).unwrap()).unwrap();
+
+        let migrated = store.load().unwrap();
+        assert_eq!(migrated.schema_version, CURRENT_SCHEMA_VERSION);
+        assert!(migrated.network.geo_direct_countries.is_empty());
+        let backup: serde_json::Value =
+            serde_json::from_slice(&fs::read(store.backup_path()).unwrap()).unwrap();
+        assert_eq!(backup["schema_version"], 9);
+        assert!(backup["network"].get("geo_direct_countries").is_none());
+    }
+
+    #[test]
+    fn schema_ten_keeps_zero_trust_ips_and_uses_shared_port_and_sni() {
+        let directory = tempfile::tempdir().unwrap();
+        let store = ConfigStore::new(directory.path().join("config.json"));
+        let profile_id = Uuid::new_v4();
+        let mut config = AppConfig {
+            schema_version: 10,
+            ..AppConfig::default()
+        };
+        config
+            .insert_account(profile_id, "Work".to_owned(), None)
+            .unwrap();
+        config.identity_bindings.insert(
+            profile_id,
+            IdentityProvider::zero_trust("example-team").unwrap(),
+        );
+        config.network.endpoint.sni = "shared.example.com".to_owned();
+        let mut value = serde_json::to_value(&config).unwrap();
+        value["schema_version"] = serde_json::json!(10);
+        value["profiles"][1]["managed_endpoint"] = serde_json::json!({
+            "ipv4": "162.159.197.8",
+            "ipv6": "2606:4700:102::8",
+            "port": 443,
+            "sni": "zt-masque.cloudflareclient.com"
+        });
+        fs::write(store.path(), serde_json::to_vec_pretty(&value).unwrap()).unwrap();
+
+        let migrated = store.load().unwrap();
+
+        assert_eq!(migrated.schema_version, CURRENT_SCHEMA_VERSION);
+        let migrated_zero_trust = migrated.runtime_profile(profile_id).unwrap();
+        assert_eq!(
+            migrated_zero_trust.endpoint.ipv4,
+            "162.159.197.8".parse::<std::net::Ipv4Addr>().unwrap()
+        );
+        assert_eq!(
+            migrated_zero_trust.endpoint.ipv6,
+            "2606:4700:102::8".parse::<std::net::Ipv6Addr>().unwrap()
+        );
+        assert_eq!(
+            migrated_zero_trust.endpoint.port,
+            migrated.network.endpoint.port
+        );
+        assert_eq!(migrated_zero_trust.endpoint.sni, "shared.example.com");
+        assert_eq!(migrated.network.endpoint.sni, "shared.example.com");
+        let saved: serde_json::Value =
+            serde_json::from_slice(&fs::read(store.path()).unwrap()).unwrap();
+        assert!(saved["profiles"][1].get("managed_endpoint").is_none());
+        assert!(saved["profiles"][1].get("managed_endpoint_ips").is_some());
+        let backup: serde_json::Value =
+            serde_json::from_slice(&fs::read(store.backup_path()).unwrap()).unwrap();
+        assert_eq!(backup["schema_version"], 10);
+        assert!(backup["profiles"][1].get("managed_endpoint").is_some());
+    }
+
+    #[test]
+    fn schema_eleven_recovers_zero_trust_ips_without_overwriting_schema_ten_backup() {
+        let directory = tempfile::tempdir().unwrap();
+        let store = ConfigStore::new(directory.path().join("config.json"));
+        let profile_id = Uuid::new_v4();
+        let mut config = AppConfig {
+            schema_version: 11,
+            ..AppConfig::default()
+        };
+        config
+            .insert_account(profile_id, "Work".to_owned(), None)
+            .unwrap();
+        config.identity_bindings.insert(
+            profile_id,
+            IdentityProvider::zero_trust("example-team").unwrap(),
+        );
+
+        let mut schema_eleven = serde_json::to_value(&config).unwrap();
+        schema_eleven["schema_version"] = serde_json::json!(11);
+        schema_eleven["profiles"][1]
+            .as_object_mut()
+            .unwrap()
+            .remove("managed_endpoint_ips");
+        fs::write(
+            store.path(),
+            serde_json::to_vec_pretty(&schema_eleven).unwrap(),
+        )
+        .unwrap();
+
+        let mut schema_ten_backup = schema_eleven.clone();
+        schema_ten_backup["schema_version"] = serde_json::json!(10);
+        schema_ten_backup["profiles"][1]["managed_endpoint"] = serde_json::json!({
+            "ipv4": "162.159.197.8",
+            "ipv6": "2606:4700:102::8",
+            "port": 443,
+            "sni": "zt-masque.cloudflareclient.com"
+        });
+        fs::write(
+            store.backup_path(),
+            serde_json::to_vec_pretty(&schema_ten_backup).unwrap(),
+        )
+        .unwrap();
+
+        let migrated = store.load().unwrap();
+        let managed = migrated
+            .account(profile_id)
+            .unwrap()
+            .managed_endpoint_ips
+            .as_ref()
+            .unwrap();
+        assert_eq!(managed.ipv4.to_string(), "162.159.197.8");
+        assert_eq!(managed.ipv6.to_string(), "2606:4700:102::8");
+        assert!(!migrated.zero_trust_endpoint_needs_reauthentication(profile_id));
+
+        let preserved: serde_json::Value =
+            serde_json::from_slice(&fs::read(store.backup_path()).unwrap()).unwrap();
+        assert_eq!(preserved["schema_version"], 10);
+        assert!(preserved["profiles"][1].get("managed_endpoint").is_some());
+    }
+
+    #[test]
+    fn schema_eleven_without_recovery_data_requires_zero_trust_reauthentication() {
+        let directory = tempfile::tempdir().unwrap();
+        let store = ConfigStore::new(directory.path().join("config.json"));
+        let profile_id = Uuid::new_v4();
+        let mut config = AppConfig {
+            schema_version: 11,
+            ..AppConfig::default()
+        };
+        config
+            .insert_account(profile_id, "Work".to_owned(), None)
+            .unwrap();
+        config.identity_bindings.insert(
+            profile_id,
+            IdentityProvider::zero_trust("example-team").unwrap(),
+        );
+        fs::write(store.path(), serde_json::to_vec_pretty(&config).unwrap()).unwrap();
+
+        let migrated = store.load().unwrap();
+        assert!(migrated.zero_trust_endpoint_needs_reauthentication(profile_id));
+        assert!(
+            migrated
+                .account(profile_id)
+                .unwrap()
+                .managed_endpoint_ips
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn schema_ten_repairs_a_legacy_zero_trust_shared_endpoint() {
+        let directory = tempfile::tempdir().unwrap();
+        let store = ConfigStore::new(directory.path().join("config.json"));
+        let mut config = AppConfig {
+            schema_version: 10,
+            ..AppConfig::default()
+        };
+        config.network.endpoint = EndpointSettings {
+            ipv4: "162.159.197.8".parse().unwrap(),
+            ipv6: "2606:4700:102::8".parse().unwrap(),
+            port: 443,
+            sni: "zt-masque.cloudflareclient.com".to_owned(),
+            selection: crate::EndpointSelection::Custom,
+            preset_region: None,
+        };
+        fs::write(store.path(), serde_json::to_vec_pretty(&config).unwrap()).unwrap();
+
+        let migrated = store.load().unwrap();
+
+        assert_eq!(migrated.schema_version, CURRENT_SCHEMA_VERSION);
+        let legacy_defaults = EndpointSettings {
+            selection: crate::EndpointSelection::Custom,
+            ..EndpointSettings::default()
+        };
+        assert_eq!(migrated.network.endpoint, legacy_defaults);
+        assert_eq!(migrated.active_profile().unwrap().endpoint, legacy_defaults);
+    }
+
+    #[test]
+    fn schema_twenty_one_adds_plain_warp_dns_and_preserves_numeric_servers() {
+        let directory = tempfile::tempdir().unwrap();
+        let store = ConfigStore::new(directory.path().join("config.json"));
+        let mut config = AppConfig::default();
+        config.network.dns_servers =
+            vec!["9.9.9.9".parse().unwrap(), "2620:fe::fe".parse().unwrap()];
+        let saved_servers = config.network.dns_servers.clone();
+        let mut value = serde_json::to_value(config).unwrap();
+        value["schema_version"] = serde_json::json!(21);
+        value["network"].as_object_mut().unwrap().remove("warp_dns");
+        fs::write(store.path(), serde_json::to_vec_pretty(&value).unwrap()).unwrap();
+
+        let migrated = store.load().unwrap();
+        assert_eq!(migrated.schema_version, CURRENT_SCHEMA_VERSION);
+        assert_eq!(migrated.network.warp_dns, crate::WarpDnsSettings::default());
+        assert_eq!(migrated.network.dns_servers, saved_servers);
+        assert_eq!(store.load().unwrap(), migrated);
+        assert!(store.backup_path().exists());
+    }
+
+    #[test]
+    fn stored_unknown_warp_dns_mode_fails_closed() {
+        let directory = tempfile::tempdir().unwrap();
+        let store = ConfigStore::new(directory.path().join("config.json"));
+        let mut value = serde_json::to_value(AppConfig::default()).unwrap();
+        value["network"]["warp_dns"] = serde_json::json!({"mode": "future"});
+        fs::write(store.path(), serde_json::to_vec_pretty(&value).unwrap()).unwrap();
+        assert!(store.load().is_err());
+    }
+
+    #[test]
+    fn schema_twelve_adds_canonical_physical_direct_dns() {
+        let directory = tempfile::tempdir().unwrap();
+        let store = ConfigStore::new(directory.path().join("config.json"));
+        let mut value = serde_json::to_value(AppConfig::default()).unwrap();
+        value["schema_version"] = serde_json::json!(12);
+        value["network"]
+            .as_object_mut()
+            .unwrap()
+            .remove("direct_dns");
+        fs::write(store.path(), serde_json::to_vec_pretty(&value).unwrap()).unwrap();
+
+        let migrated = store.load().unwrap();
+
+        assert_eq!(migrated.schema_version, CURRENT_SCHEMA_VERSION);
+        assert_eq!(migrated.network.direct_dns, DirectDnsSettings::default());
+        assert_eq!(
+            migrated.active_profile().unwrap().direct_dns,
+            DirectDnsSettings::default()
+        );
+        assert!(store.backup_path().exists());
+    }
+
+    #[test]
+    fn saving_enabled_country_without_cache_is_rejected() {
+        let directory = tempfile::tempdir().unwrap();
+        let store = ConfigStore::new(directory.path().join("config.json"));
+        let mut config = AppConfig::default();
+        config.network.geo_direct_countries = vec!["CN".to_owned()];
+        let error = store.save(&config).unwrap_err();
+        assert!(matches!(
+            error,
+            StoreError::Config(ConfigError::GeoDirectCountryNotDownloaded(_))
+        ));
+    }
+
+    #[test]
+    fn schema_thirteen_defaults_to_cubic_and_preserves_shared_selection() {
+        use crate::CongestionControlAlgorithm as Algorithm;
+        let directory = tempfile::tempdir().unwrap();
+        let store = ConfigStore::new(directory.path().join("config.json"));
+        let mut legacy = serde_json::to_value(AppConfig::default()).unwrap();
+        legacy["schema_version"] = serde_json::json!(13);
+        legacy["network"]
+            .as_object_mut()
+            .unwrap()
+            .remove("congestion_control");
+        fs::write(store.path(), serde_json::to_vec(&legacy).unwrap()).unwrap();
+        let mut config = store.load().unwrap();
+        assert_eq!(config.schema_version, CURRENT_SCHEMA_VERSION);
+        assert_eq!(config.network.congestion_control, Algorithm::Cubic);
+        assert!(store.backup_path().exists());
+        for algorithm in Algorithm::ALL {
+            config.network.congestion_control = algorithm;
+            store.save(&config).unwrap();
+            let loaded = store.load().unwrap();
+            assert_eq!(loaded.network.congestion_control, algorithm);
+            assert!(
+                loaded
+                    .runtime_profiles()
+                    .iter()
+                    .all(|profile| profile.congestion_control == algorithm)
+            );
+        }
+        config.network.reset_user_defaults();
+        assert_eq!(config.network.congestion_control, Algorithm::Cubic);
+        legacy["network"]["congestion_control"] = serde_json::json!("future_algorithm");
+        assert!(serde_json::from_value::<AppConfig>(legacy).is_err());
+    }
+
+    #[test]
+    fn quic_policy_migrates_off_persists_and_resets_across_accounts() {
+        let directory = tempfile::tempdir().unwrap();
+        let store = ConfigStore::new(directory.path().join("config.json"));
+        let mut legacy = serde_json::to_value(AppConfig::default()).unwrap();
+        legacy["schema_version"] = serde_json::json!(15);
+        legacy["network"]
+            .as_object_mut()
+            .unwrap()
+            .remove("disable_quic");
+        fs::write(store.path(), serde_json::to_vec(&legacy).unwrap()).unwrap();
+        let mut config = store.load().unwrap();
+        assert_eq!(config.schema_version, CURRENT_SCHEMA_VERSION);
+        assert!(!config.network.disable_quic);
+        config.network.disable_quic = true;
+        let mut account = config.profiles[0].clone();
+        account.id = uuid::Uuid::new_v4();
+        account.name = "Second".into();
+        config.profiles.push(account);
+        store.save(&config).unwrap();
+        let mut loaded = store.load().unwrap();
+        for mut profile in loaded.runtime_profiles() {
+            assert!(profile.disable_quic);
+            profile.reset_network_defaults();
+            assert!(!profile.disable_quic);
+        }
+        loaded.network.reset_user_defaults();
+        assert!(!loaded.network.disable_quic);
+    }
+
+    #[test]
+    fn schema_fourteen_keeps_connect_ip_and_saved_transport_and_sni() {
+        let directory = tempfile::tempdir().unwrap();
+        let store = ConfigStore::new(directory.path().join("config.json"));
+        let mut config = AppConfig::default();
+        config.network.transport = crate::TransportPolicy::Http2;
+        config.network.endpoint.sni = "legacy.example.com".to_owned();
+        let mut legacy = serde_json::to_value(config).unwrap();
+        legacy["schema_version"] = serde_json::json!(14);
+        legacy["network"]
+            .as_object_mut()
+            .unwrap()
+            .remove("data_plane");
+        fs::write(store.path(), serde_json::to_vec(&legacy).unwrap()).unwrap();
+        let loaded = store.load().unwrap();
+        assert_eq!(loaded.schema_version, CURRENT_SCHEMA_VERSION);
+        for profile in loaded.runtime_profiles() {
+            assert_eq!(profile.data_plane, crate::DataPlaneMode::ConnectIp);
+            assert_eq!(profile.transport, crate::TransportPolicy::Http2);
+            assert_eq!(profile.endpoint.sni, "legacy.example.com");
+        }
+        legacy["network"]["data_plane"] = serde_json::json!("future_mode");
+        assert!(serde_json::from_value::<AppConfig>(legacy).is_err());
+    }
+}

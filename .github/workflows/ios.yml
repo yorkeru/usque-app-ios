@@ -1,0 +1,316 @@
+name: iOS build
+
+on:
+  push:
+    branches: [main, dev, 'release/**']
+  pull_request:
+    branches: [main, dev]
+    types: [opened, synchronize, reopened, ready_for_review, edited]
+  workflow_dispatch:
+    inputs:
+      build_ipa:
+        description: Export a signed IPA (requires the ios-signing environment)
+        required: true
+        type: boolean
+        default: false
+      export_method:
+        description: IPA distribution profile type
+        required: true
+        type: choice
+        options:
+          - app-store-connect
+          - ad-hoc
+        default: app-store-connect
+
+concurrency:
+  group: ios-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  FLUTTER_COMMIT: 84fc5cbb223bc12f83d65b647ff8a56caf779ffd
+  FLUTTER_VERSION: 3.44.7
+  RUST_TOOLCHAIN: 1.97.1
+
+jobs:
+  ios-validate:
+    name: iOS source, Rust targets, and unsigned Xcode builds
+    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
+    runs-on: macos-15
+    timeout-minutes: 150
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install pinned Flutter SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          export FLUTTER_ROOT="$RUNNER_TEMP/flutter"
+          git init "$FLUTTER_ROOT"
+          git -C "$FLUTTER_ROOT" remote add origin https://github.com/flutter/flutter.git
+          git -C "$FLUTTER_ROOT" fetch --depth=1 origin \
+            "refs/tags/$FLUTTER_VERSION:refs/tags/$FLUTTER_VERSION"
+          git -C "$FLUTTER_ROOT" checkout --detach "refs/tags/$FLUTTER_VERSION"
+          test "$(git -C "$FLUTTER_ROOT" rev-parse HEAD)" = "$FLUTTER_COMMIT"
+          echo "FLUTTER_ROOT=$FLUTTER_ROOT" >> "$GITHUB_ENV"
+          echo "$FLUTTER_ROOT/bin" >> "$GITHUB_PATH"
+          flutter --version
+
+      - name: Install pinned Rust toolchain
+        run: rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal
+
+      - name: Resolve locked Flutter packages
+        working-directory: apps/usque_gui
+        run: flutter pub get --enforce-lockfile
+
+      - name: Analyze Dart and run Flutter tests
+        working-directory: apps/usque_gui
+        run: |
+          flutter analyze --no-pub
+          flutter test --no-pub --exclude-tags golden
+
+      - name: Verify iOS runtime bridge and conservative readiness contract
+        run: python3 tool/check_ios_source_contract.py
+
+      - name: Test Xcode target source assignments
+        run: python3 -m unittest -v tool/test_check_ios_source_contract.py
+
+      - name: Test iOS signing profile validation
+        run: python3 tool/test_verify_ios_signing_profiles.py
+
+      - name: Build Rust static libraries for iOS device and simulator
+        run: bash tool/build_ios_rust.sh
+
+      - name: Verify Rust packet ABI exports for device and simulator
+        shell: bash
+        run: |
+          set -euo pipefail
+          for archive in \
+            target/ios/aarch64-apple-ios/release/libusque_macos_runtime.a \
+            target/ios/aarch64-apple-ios-sim/release/libusque_macos_runtime.a; do
+            test -s "$archive"
+            for symbol in \
+              _usque_macos_protocol_version \
+              _usque_macos_runtime_create_with_broker \
+              _usque_macos_runtime_send_session_packet \
+              _usque_macos_runtime_receive_packet \
+              _usque_macos_register_ios_consumer_identity \
+              _usque_macos_validate_warp_identity \
+              _usque_macos_buffer_free; do
+              if ! nm -gU "$archive" | grep -Fq "$symbol"; then
+                echo "Missing Rust ABI export $symbol in $archive" >&2
+                exit 1
+              fi
+            done
+            echo "Verified packet ABI exports in $archive"
+          done
+
+      - name: Build unsigned iOS Simulator app and Packet Tunnel extension
+        working-directory: apps/usque_gui
+        run: flutter build ios --simulator --release --no-pub
+
+      - name: Build unsigned iOS device app and Packet Tunnel extension
+        working-directory: apps/usque_gui
+        run: flutter build ios --release --no-codesign --no-pub
+
+      - name: Verify Rust-linked Packet Tunnel extensions are embedded
+        shell: bash
+        run: |
+          set -euo pipefail
+          for app in \
+            apps/usque_gui/build/ios/iphonesimulator/Runner.app \
+            apps/usque_gui/build/ios/iphoneos/Runner.app; do
+            extension="$app/PlugIns/PacketTunnel.appex"
+            test -f "$extension/Info.plist"
+            test -x "$extension/PacketTunnel"
+            for symbol in \
+              _usque_macos_protocol_version \
+              _usque_macos_runtime_create_with_broker \
+              _usque_macos_runtime_send_session_packet \
+              _usque_macos_runtime_receive_packet; do
+              if ! nm -gU "$extension/PacketTunnel" | grep -Fq "$symbol"; then
+                echo "Missing linked Rust ABI symbol $symbol in $extension/PacketTunnel" >&2
+                exit 1
+              fi
+            done
+            echo "Verified Rust-linked extension in $app"
+            for symbol in \
+              _usque_macos_register_ios_consumer_identity \
+              _usque_macos_validate_warp_identity; do
+              if ! nm -gU "$app/Runner" | grep -Fq "$symbol"; then
+                echo "Missing linked Runner ABI symbol $symbol in $app/Runner" >&2
+                exit 1
+              fi
+            done
+            echo "Verified Rust identity ABI in Runner for $app"
+          done
+
+      - name: Upload unsigned build checks (not an installable IPA)
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: usque-ios-unsigned-build-checks
+          if-no-files-found: error
+          path: |
+            target/ios/aarch64-apple-ios/release/libusque_macos_runtime.a
+            target/ios/aarch64-apple-ios-sim/release/libusque_macos_runtime.a
+            apps/usque_gui/build/ios/iphonesimulator/Runner.app
+            apps/usque_gui/build/ios/iphoneos/Runner.app
+
+  export-ipa:
+    name: Signed IPA export
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.build_ipa }}
+    needs: ios-validate
+    runs-on: macos-15
+    timeout-minutes: 90
+    environment: ios-signing
+    env:
+      IOS_TEAM_ID: ${{ vars.IOS_TEAM_ID }}
+      IOS_DISTRIBUTION_P12_BASE64: ${{ secrets.IOS_DISTRIBUTION_P12_BASE64 }}
+      IOS_DISTRIBUTION_P12_PASSWORD: ${{ secrets.IOS_DISTRIBUTION_P12_PASSWORD }}
+      IOS_APP_PROFILE_BASE64: ${{ secrets.IOS_APP_PROFILE_BASE64 }}
+      IOS_EXTENSION_PROFILE_BASE64: ${{ secrets.IOS_EXTENSION_PROFILE_BASE64 }}
+      IOS_EXPORT_METHOD: ${{ inputs.export_method }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install pinned Flutter SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          export FLUTTER_ROOT="$RUNNER_TEMP/flutter"
+          git init "$FLUTTER_ROOT"
+          git -C "$FLUTTER_ROOT" remote add origin https://github.com/flutter/flutter.git
+          git -C "$FLUTTER_ROOT" fetch --depth=1 origin \
+            "refs/tags/$FLUTTER_VERSION:refs/tags/$FLUTTER_VERSION"
+          git -C "$FLUTTER_ROOT" checkout --detach "refs/tags/$FLUTTER_VERSION"
+          test "$(git -C "$FLUTTER_ROOT" rev-parse HEAD)" = "$FLUTTER_COMMIT"
+          echo "FLUTTER_ROOT=$FLUTTER_ROOT" >> "$GITHUB_ENV"
+          echo "$FLUTTER_ROOT/bin" >> "$GITHUB_PATH"
+          flutter --version
+
+      - name: Build Rust static libraries for the signed IPA job
+        run: |
+          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal
+          bash tool/build_ios_rust.sh
+
+      - name: Generate Flutter workspace files
+        working-directory: apps/usque_gui
+        run: flutter pub get --enforce-lockfile
+
+      - name: Import distribution certificate and provisioning profiles
+        shell: bash
+        run: |
+          set -euo pipefail
+          for key in IOS_TEAM_ID IOS_DISTRIBUTION_P12_BASE64 IOS_DISTRIBUTION_P12_PASSWORD IOS_APP_PROFILE_BASE64 IOS_EXTENSION_PROFILE_BASE64; do
+            if [[ -z "${!key:-}" ]]; then
+              echo "Required signing configuration is missing: $key"
+              exit 1
+            fi
+          done
+
+          export KEYCHAIN_PATH="$RUNNER_TEMP/usque-ios-signing.keychain-db"
+          export KEYCHAIN_PASSWORD="$(openssl rand -hex 24)"
+          echo "KEYCHAIN_PATH=$KEYCHAIN_PATH" >> "$GITHUB_ENV"
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+          printf '%s' "$IOS_DISTRIBUTION_P12_BASE64" | base64 -D > "$RUNNER_TEMP/ios-distribution.p12"
+          security import "$RUNNER_TEMP/ios-distribution.p12" -k "$KEYCHAIN_PATH" -P "$IOS_DISTRIBUTION_P12_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+          security list-keychains -d user -s "$KEYCHAIN_PATH"
+          security default-keychain -s "$KEYCHAIN_PATH"
+
+          mkdir -p "$HOME/Library/MobileDevice/Provisioning Profiles"
+          printf '%s' "$IOS_APP_PROFILE_BASE64" | base64 -D > "$RUNNER_TEMP/usque-app.mobileprovision"
+          printf '%s' "$IOS_EXTENSION_PROFILE_BASE64" | base64 -D > "$RUNNER_TEMP/usque-extension.mobileprovision"
+          security cms -D -i "$RUNNER_TEMP/usque-app.mobileprovision" > "$RUNNER_TEMP/usque-app-profile.plist"
+          security cms -D -i "$RUNNER_TEMP/usque-extension.mobileprovision" > "$RUNNER_TEMP/usque-extension-profile.plist"
+
+          python3 tool/verify_ios_signing_profiles.py \
+            --team-id "$IOS_TEAM_ID" \
+            --export-method "$IOS_EXPORT_METHOD" \
+            --app-profile "$RUNNER_TEMP/usque-app-profile.plist" \
+            --extension-profile "$RUNNER_TEMP/usque-extension-profile.plist"
+
+          APP_UUID=$(plutil -extract UUID raw -o - "$RUNNER_TEMP/usque-app-profile.plist")
+          EXT_UUID=$(plutil -extract UUID raw -o - "$RUNNER_TEMP/usque-extension-profile.plist")
+          APP_PROFILE_NAME=$(plutil -extract Name raw -o - "$RUNNER_TEMP/usque-app-profile.plist")
+          EXT_PROFILE_NAME=$(plutil -extract Name raw -o - "$RUNNER_TEMP/usque-extension-profile.plist")
+          cp "$RUNNER_TEMP/usque-app.mobileprovision" "$HOME/Library/MobileDevice/Provisioning Profiles/$APP_UUID.mobileprovision"
+          cp "$RUNNER_TEMP/usque-extension.mobileprovision" "$HOME/Library/MobileDevice/Provisioning Profiles/$EXT_UUID.mobileprovision"
+          echo "IOS_APP_PROFILE_UUID=$APP_UUID" >> "$GITHUB_ENV"
+          echo "IOS_EXTENSION_PROFILE_UUID=$EXT_UUID" >> "$GITHUB_ENV"
+          echo "IOS_APP_PROFILE_NAME=$APP_PROFILE_NAME" >> "$GITHUB_ENV"
+          echo "IOS_EXTENSION_PROFILE_NAME=$EXT_PROFILE_NAME" >> "$GITHUB_ENV"
+
+      - name: Archive and export IPA
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import os
+          import plistlib
+          from pathlib import Path
+          options = {
+              'method': os.environ['IOS_EXPORT_METHOD'],
+              'teamID': os.environ['IOS_TEAM_ID'],
+              'signingStyle': 'manual',
+              'stripSwiftSymbols': True,
+              'provisioningProfiles': {
+                  'io.github.georgexie2333.usque': os.environ['IOS_APP_PROFILE_NAME'],
+                  'io.github.georgexie2333.usque.PacketTunnel': os.environ['IOS_EXTENSION_PROFILE_NAME'],
+              },
+          }
+          Path(os.environ['RUNNER_TEMP'], 'ExportOptions.plist').write_bytes(
+              plistlib.dumps(options, fmt=plistlib.FMT_XML)
+          )
+          PY
+          xcodebuild \
+            -workspace apps/usque_gui/ios/Runner.xcworkspace \
+            -scheme Runner \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/Usque.xcarchive" \
+            archive \
+            DEVELOPMENT_TEAM="$IOS_TEAM_ID" \
+            CODE_SIGN_STYLE=Manual \
+            CODE_SIGN_IDENTITY='Apple Distribution' \
+            CODE_SIGNING_ALLOWED=YES \
+            CODE_SIGNING_REQUIRED=YES \
+            IOS_APP_PROFILE_NAME="$IOS_APP_PROFILE_NAME" \
+            IOS_EXTENSION_PROFILE_NAME="$IOS_EXTENSION_PROFILE_NAME"
+          xcodebuild -exportArchive \
+            -archivePath "$RUNNER_TEMP/Usque.xcarchive" \
+            -exportPath "$RUNNER_TEMP/ipa" \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist"
+
+      - name: Upload signed IPA artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: usque-ios-${{ inputs.export_method }}-ipa
+          path: ${{ runner.temp }}/ipa/*.ipa
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Remove signing material
+        if: always()
+        shell: bash
+        run: |
+          set +e
+          security delete-keychain "$RUNNER_TEMP/usque-ios-signing.keychain-db"
+          rm -f "$RUNNER_TEMP/ios-distribution.p12" \
+            "$RUNNER_TEMP/usque-app.mobileprovision" \
+            "$RUNNER_TEMP/usque-extension.mobileprovision" \
+            "$RUNNER_TEMP/usque-app-profile.plist" \
+            "$RUNNER_TEMP/usque-extension-profile.plist"
+          rm -f "$HOME/Library/MobileDevice/Provisioning Profiles/${IOS_APP_PROFILE_UUID:-}.mobileprovision" \
+            "$HOME/Library/MobileDevice/Provisioning Profiles/${IOS_EXTENSION_PROFILE_UUID:-}.mobileprovision"

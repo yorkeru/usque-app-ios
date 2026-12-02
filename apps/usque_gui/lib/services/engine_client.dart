@@ -1,0 +1,1286 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:ui';
+
+import 'package:flutter/services.dart';
+
+import '../models/app_models.dart';
+import '../models/diagnostics_models.dart';
+import '../models/network_settings.dart';
+import '../models/onboarding_models.dart';
+
+export '../models/network_settings.dart';
+export '../models/onboarding_models.dart';
+
+/// Four native registration steps may each try two hosts for 20 seconds each.
+/// Allow another 20 seconds for credential persistence and result delivery.
+const identityRegistrationTimeout = Duration(seconds: 180);
+
+abstract interface class InitialIdentityClient {
+  Future<InitialIdentityState> initializeIdentity(
+    UsqueProfile profile, {
+    required String operationId,
+    required IdentityProvisioningMethod method,
+    bool resumeOnly = false,
+    String? licenseKey,
+    String? teamName,
+    String? callbackUri,
+  });
+
+  Future<InitialIdentityState> getInitialIdentityState(String profileId);
+}
+
+abstract interface class MacosKeychainClient {
+  Future<EngineSnapshot> connect(
+    UsqueProfile profile, {
+    bool background = false,
+  });
+  Future<InitialIdentityState> getInitialIdentityState(
+    String profileId, {
+    bool allowKeychainInteraction = false,
+  });
+}
+
+abstract interface class OnboardingPermissionsClient {
+  Future<OnboardingPermissionState> getOnboardingPermissions();
+  Future<OnboardingPermissionState> prepareOnboardingPermissions();
+}
+
+class LinuxServiceState {
+  const LinuxServiceState({
+    this.installed = false,
+    this.compatible = false,
+    this.canInstall = false,
+    this.canRepair = false,
+  });
+
+  factory LinuxServiceState.fromMap(Map<Object?, Object?> map) =>
+      LinuxServiceState(
+        installed: map['installed'] == true,
+        compatible: map['compatible'] == true,
+        canInstall: map['can_install'] == true,
+        canRepair: map['can_repair'] == true,
+      );
+
+  final bool installed;
+  final bool compatible;
+  final bool canInstall;
+  final bool canRepair;
+}
+
+abstract interface class LinuxServiceClient {
+  Future<LinuxServiceState> getLinuxServiceState();
+  Future<void> maintainLinuxService({required bool install});
+}
+
+enum MacosServiceAction { install, repair, recover, uninstall }
+
+class MacosServiceState {
+  const MacosServiceState({
+    this.installed = false,
+    this.compatible = false,
+    this.canMaintain = false,
+    this.recoveryPending = false,
+    this.protectionRetained = false,
+    this.cleanupConfirmed = false,
+    this.tunAvailable = false,
+    this.releaseApproved = false,
+    this.testTunBuild = false,
+    this.preflightPassed = false,
+    this.version = '',
+  });
+  factory MacosServiceState.fromMap(Map<Object?, Object?> map) =>
+      MacosServiceState(
+        installed: map['installed'] == true,
+        compatible: map['compatible'] == true,
+        canMaintain: map['canMaintain'] == true,
+        recoveryPending: map['recoveryPending'] == true,
+        protectionRetained: map['protectionRetained'] == true,
+        cleanupConfirmed: map['cleanupConfirmed'] == true,
+        tunAvailable: map['tunAvailable'] == true,
+        releaseApproved: map['releaseApproved'] == true,
+        testTunBuild: map['testTunBuild'] == true,
+        preflightPassed: map['preflightPassed'] == true,
+        version: map['version'] is String ? map['version']! as String : '',
+      );
+  final bool installed,
+      compatible,
+      canMaintain,
+      recoveryPending,
+      protectionRetained,
+      cleanupConfirmed;
+  final bool tunAvailable, releaseApproved, testTunBuild, preflightPassed;
+  final String version;
+}
+
+abstract interface class MacosServiceClient {
+  Future<MacosServiceState> getMacosServiceState();
+  Future<void> maintainMacosService(MacosServiceAction action);
+  Future<void> relaunchMacosAppAfterCleanup();
+}
+
+class EngineException implements Exception {
+  const EngineException(this.code, this.message, {this.retryable = false});
+
+  final String code;
+  final String message;
+  final bool retryable;
+
+  @override
+  String toString() => message;
+}
+
+/// A live engine event. [snapshot] is null for heartbeat-only frames such as
+/// CapabilitiesChanged.
+class EngineSnapshotEvent {
+  const EngineSnapshotEvent({
+    this.snapshot,
+    this.networkQuality,
+    this.capabilities,
+    this.geoProgress,
+    this.diagnosticSession,
+    this.diagnosticsChanged = false,
+    this.networkSettings,
+  });
+
+  final EngineSnapshot? snapshot;
+  final NetworkQualitySnapshot? networkQuality;
+  final EngineCapabilities? capabilities;
+  final GeoRulesProgress? geoProgress;
+  final DiagnosticSession? diagnosticSession;
+  final bool diagnosticsChanged;
+  final NetworkSettingsState? networkSettings;
+}
+
+/// Non-secret desktop startup data; identities still need full validation.
+abstract interface class StartupProfileClient {
+  Future<ProfileCatalog> readStartupProfiles();
+}
+
+/// Keeps an Android control owner alive for an explicit multi-step operation.
+/// Passive observation never acquires this capability.
+abstract interface class ControlOperationClient {
+  Future<String> beginControlOperation();
+  Future<void> endControlOperation(String ownerToken);
+}
+
+abstract interface class EngineClient {
+  Future<NetworkSettingsState> saveNetworkSettings(
+    String operationId,
+    String accountId,
+    UsqueProfile values,
+    List<String> changedFields,
+  );
+
+  Future<NetworkSettingsState> getNetworkSettingsState();
+
+  Future<Map<String, Object?>> scenarioCommand(Map<String, Object?> request);
+  bool get supportsSnapshotEvents;
+
+  Stream<EngineSnapshotEvent> get snapshotEvents;
+
+  Future<ProfileCatalog> importLegacyProfiles(
+    List<UsqueProfile> profiles,
+    String activeProfileId,
+  );
+
+  Future<void> upsertProfile(UsqueProfile profile);
+
+  Future<void> renameProfile(String profileId, String name);
+
+  Future<void> deleteProfile(String profileId);
+
+  Future<void> setActiveProfile(String profileId);
+
+  Future<void> provisionIdentity(
+    UsqueProfile profile, {
+    required IdentityProvisioningMethod method,
+    String? licenseKey,
+    String? teamName,
+    String? callbackUri,
+  });
+
+  Future<ProfileCatalog> createProfileWithIdentity(
+    UsqueProfile profile, {
+    required IdentityProvisioningMethod method,
+    String? licenseKey,
+    String? teamName,
+    String? callbackUri,
+  });
+
+  Future<void> reconfigureActiveProfile(UsqueProfile profile);
+
+  Future<void> updateProxyAuth(
+    String profileId, {
+    required String username,
+    required String password,
+    bool confirmed = true,
+  });
+
+  Future<void> copyLicenseKey(String profileId);
+
+  Future<void> updateLicenseKey(String profileId, String licenseKey);
+
+  Future<void> unbindLicenseKey(String profileId);
+
+  Future<String?> exportWarpSecret(String profileId);
+
+  Future<String?> consumeLaunchTarget();
+
+  Future<String?> beginZeroTrustLogin(String teamName);
+
+  Future<String?> consumeZeroTrustCallback();
+
+  Future<void> cancelZeroTrustLogin();
+
+  Future<PlatformPreferences> platformPreferences();
+
+  Future<void> setStartOnBoot(bool enabled);
+
+  Future<void> setCloseToTray(bool enabled);
+
+  Future<void> setHideFromRecents(bool enabled);
+
+  Future<void> requestAddQuickSettingsTile();
+
+  Future<PerAppProxySettings> perAppProxy();
+
+  Future<PerAppProxySettings> setPerAppProxy(PerAppProxySettings settings);
+
+  Future<List<InstalledAppInfo>> listInstalledApps();
+
+  Future<Uint8List?> getAppIcon(String packageName);
+
+  Future<EngineSnapshot> connect(UsqueProfile profile);
+
+  Future<EngineSnapshot> disconnect();
+
+  Future<EngineSnapshot> retry();
+
+  Future<EngineSnapshot> snapshot();
+
+  Future<NetworkQualitySnapshot?> getNetworkQuality() async =>
+      (await snapshot()).networkQuality;
+
+  Future<EngineCapabilities?> getCapabilities() async => null;
+
+  Future<void> openAlwaysOnVpnSettings();
+
+  Future<DiagnosticSession> startDiagnostics(DiagnosticMode mode);
+
+  Future<DiagnosticSession> cancelDiagnostics(String sessionId);
+
+  Future<DiagnosticSession?> getDiagnostics();
+
+  Future<ConnectionTimeline> getConnectionTimeline();
+
+  Future<String?> exportDiagnostics({String? diagnosticSessionId});
+
+  Future<UpdateCheckResult> checkForUpdates({bool manual = true});
+
+  Future<String> getUpdateCacheDirectory();
+
+  Future<void> verifyUpdatePackage({
+    required String path,
+    required String version,
+    required UpdatePackage package,
+  });
+
+  Future<void> installUpdatePackage({
+    required String path,
+    required String version,
+    required UpdatePackage package,
+  });
+
+  Future<GeoRulesList> listGeoRules();
+
+  Future<List<GeoRulesUpdateResult>> downloadGeoRules(String countryCode);
+
+  Future<List<GeoRulesUpdateResult>> updateAllGeoRules();
+
+  Future<void> clearAllData({required bool confirmed});
+
+  void dispose();
+}
+
+abstract interface class AdsRulesClient {
+  Future<List<GeoRulesUpdateResult>> updateAdsRules();
+}
+
+abstract interface class VpnGateClient {
+  Future<VpnGateDirectory> listVpnGate({
+    String? countryCode,
+    bool unknownCountry = false,
+    int offset = 0,
+    int limit = 50,
+    bool favoritesOnly = false,
+    bool statusOnly = false,
+  });
+  Future<void> refreshVpnGate({bool cancel = false});
+  Future<void> vpnGateNode(VpnGateNodeRequest request);
+}
+
+abstract interface class WarpWireguardClient {
+  Future<Map<Object?, Object?>> warpWireguard(Map<String, Object?> request);
+}
+
+/// Authentication inputs and one-use human-verification handoffs use bytes,
+/// separate from the metadata accepted by ordinary status requests.
+abstract interface class ProtonVpnClient {
+  Future<ProtonVpnResult> protonVpn(
+    Map<String, Object?> command, {
+    Uint8List? sensitiveInput,
+  });
+}
+
+abstract interface class ProtonHumanVerificationClient {
+  Future<Uint8List?> completeProtonHumanVerification(Uint8List handoff);
+  Future<void> cancelProtonHumanVerification();
+}
+
+/// A document read once by the platform picker. Never contains a path or URI.
+class ChainConfigurationFile {
+  const ChainConfigurationFile({
+    required this.name,
+    this.configuration,
+    this.errorCode,
+  });
+  final String name;
+  final String? configuration;
+  final String? errorCode;
+}
+
+abstract interface class ChainProfileClient {
+  Future<ChainProfileResult> chainProfile(Map<String, Object?> request);
+  Future<List<ChainConfigurationFile>> pickChainConfigurations();
+}
+
+Future<List<ChainConfigurationFile>> pickChainConfigurationFiles() async {
+  const channel = MethodChannel('io.github.georgexie2333.usque/engine');
+  List<Object?>? files;
+  try {
+    files = await channel.invokeListMethod<Object?>('readChainConfigurations');
+  } on MissingPluginException {
+    throw const EngineException(
+      'CHAIN_FILE_UNAVAILABLE',
+      'File picker unavailable.',
+    );
+  } on PlatformException catch (error) {
+    final code = switch (error.code) {
+      'CHAIN_FILE_UNAVAILABLE' ||
+      'CHAIN_FILE_BUSY' ||
+      'CHAIN_FILE_COUNT_LIMIT' => error.code,
+      _ => 'CHAIN_FILE_READ_FAILED',
+    };
+    throw EngineException(code, 'Configuration files could not be read.');
+  }
+  if (files == null) return const [];
+  if (files.length > 128) {
+    throw const EngineException(
+      'CHAIN_FILE_COUNT_LIMIT',
+      'Select at most 128 files.',
+    );
+  }
+  return files
+      .map((entry) {
+        final file = entry as Map<Object?, Object?>;
+        final name = file['name'] as String? ?? '';
+        final error = file['error'] as String?;
+        if (error != null) {
+          return ChainConfigurationFile(name: name, errorCode: error);
+        }
+        final bytes = file['bytes'] as Uint8List?;
+        if (bytes == null || bytes.isEmpty) {
+          return ChainConfigurationFile(
+            name: name,
+            errorCode: 'CHAIN_FILE_READ_FAILED',
+          );
+        }
+        if (bytes.length > 128 * 1024) {
+          return ChainConfigurationFile(
+            name: name,
+            errorCode: 'CHAIN_FILE_TOO_LARGE',
+          );
+        }
+        // Platform replies may be immutable. Wipe only our own mutable copy.
+        final owned = Uint8List.fromList(bytes);
+        try {
+          return ChainConfigurationFile(
+            name: name,
+            configuration: utf8.decode(owned),
+          );
+        } on FormatException {
+          return ChainConfigurationFile(
+            name: name,
+            errorCode: 'CHAIN_FILE_ENCODING_INVALID',
+          );
+        } finally {
+          owned.fillRange(0, owned.length, 0);
+        }
+      })
+      .toList(growable: false);
+}
+
+class MethodChannelEngineClient
+    implements
+        EngineClient,
+        VpnGateClient,
+        ChainProfileClient,
+        WarpWireguardClient,
+        ProtonVpnClient,
+        ProtonHumanVerificationClient,
+        InitialIdentityClient,
+        OnboardingPermissionsClient,
+        ControlOperationClient,
+        AdsRulesClient {
+  bool _continuousConnection = false;
+
+  @override
+  Future<String> beginControlOperation() async {
+    final value = await _invoke<Map<Object?, Object?>>('beginControlOperation');
+    final token = value?['owner_token'];
+    if (token is! String ||
+        !RegExp(
+          r'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$',
+        ).hasMatch(token)) {
+      throw const EngineException(
+        'ENGINE_IPC_UNAVAILABLE',
+        'The Android control owner was not confirmed.',
+      );
+    }
+    return token;
+  }
+
+  @override
+  Future<void> endControlOperation(String ownerToken) =>
+      _invoke<void>('endControlOperation', {'owner_token': ownerToken});
+
+  @override
+  Future<InitialIdentityState> initializeIdentity(
+    UsqueProfile profile, {
+    required String operationId,
+    required IdentityProvisioningMethod method,
+    bool resumeOnly = false,
+    String? licenseKey,
+    String? teamName,
+    String? callbackUri,
+  }) async {
+    final value = await _invoke<Map<Object?, Object?>>('initializeIdentity', {
+      'operation_id': operationId,
+      'profile_id': profile.id,
+      'method': method.name,
+      'resume_only': resumeOnly,
+      'license_key': licenseKey,
+      'team_name': teamName,
+      'callback_uri': callbackUri,
+      'terms_accepted': true,
+      'locale': PlatformDispatcher.instance.locale.toLanguageTag(),
+    }).timeout(identityRegistrationTimeout);
+    if (value == null) {
+      throw const EngineException(
+        'INITIAL_IDENTITY_UNSUPPORTED',
+        'Initial setup unavailable.',
+      );
+    }
+    return InitialIdentityState.fromMap(value);
+  }
+
+  @override
+  Future<InitialIdentityState> getInitialIdentityState(String profileId) async {
+    final value = await _invoke<Map<Object?, Object?>>(
+      'getInitialIdentityState',
+      {'profile_id': profileId},
+    ).timeout(const Duration(seconds: 5));
+    if (value == null) {
+      throw const EngineException(
+        'INITIAL_IDENTITY_UNSUPPORTED',
+        'Initial setup unavailable.',
+      );
+    }
+    return InitialIdentityState.fromMap(value);
+  }
+
+  @override
+  Future<OnboardingPermissionState> getOnboardingPermissions() async =>
+      OnboardingPermissionState.fromMap(
+        await _invoke<Map<Object?, Object?>>(
+              'getOnboardingPermissions',
+            ).timeout(const Duration(seconds: 5)) ??
+            const {},
+      );
+
+  @override
+  Future<OnboardingPermissionState> prepareOnboardingPermissions() async =>
+      OnboardingPermissionState.fromMap(
+        await _invoke<Map<Object?, Object?>>('prepareOnboardingPermissions') ??
+            const {},
+      );
+
+  @override
+  Future<Map<Object?, Object?>> warpWireguard(
+    Map<String, Object?> request,
+  ) async =>
+      await _invoke<Map<Object?, Object?>>('warpWireguard', request) ??
+      const {};
+
+  @override
+  Future<Map<String, Object?>> scenarioCommand(
+    Map<String, Object?> request,
+  ) async {
+    final value = await _invoke<Map<Object?, Object?>>(
+      'scenarioCommand',
+      request,
+    );
+    if (value == null) {
+      throw const EngineException(
+        'SCENARIO_RESULT_UNKNOWN',
+        'The scenario result could not be confirmed.',
+      );
+    }
+    return Map<String, Object?>.from(value);
+  }
+
+  @override
+  Future<ProtonVpnResult> protonVpn(
+    Map<String, Object?> command, {
+    Uint8List? sensitiveInput,
+  }) async {
+    if (sensitiveInput != null && sensitiveInput.length > 40 * 1024) {
+      throw const EngineException(
+        'PROTON_INPUT_TOO_LARGE',
+        'Invalid authentication input.',
+      );
+    }
+    final value = await _invoke<Map<Object?, Object?>>('protonVpn', {
+      'command_json': encodeProtonVpnCommand(command),
+      'sensitive_input': sensitiveInput ?? Uint8List(0),
+    });
+    if (value == null || value['metadata'] is! Map) {
+      throw const EngineException(
+        'PROTON_UNAVAILABLE',
+        'Proton VPN is unavailable.',
+      );
+    }
+    final handoff = value['sensitive_handoff'];
+    if (handoff != null &&
+        (handoff is! Uint8List || handoff.length > 64 * 1024)) {
+      throw const EngineException(
+        'PROTON_INVALID_RESPONSE',
+        'Invalid Proton response.',
+      );
+    }
+    return ProtonVpnResult(
+      metadata: Map<Object?, Object?>.from(value['metadata'] as Map),
+      sensitiveHandoff: handoff as Uint8List?,
+    );
+  }
+
+  @override
+  Future<Uint8List?> completeProtonHumanVerification(Uint8List handoff) =>
+      _invoke<Uint8List>('completeProtonHumanVerification', {
+        'handoff': handoff,
+      });
+
+  @override
+  Future<void> cancelProtonHumanVerification() =>
+      _invoke<void>('cancelProtonHumanVerification');
+  @override
+  Future<ChainProfileResult> chainProfile(Map<String, Object?> request) async =>
+      ChainProfileResult.fromMap(
+        await _invoke<Map<Object?, Object?>>('chainProfile', request) ??
+            const {},
+      );
+  @override
+  Future<List<ChainConfigurationFile>> pickChainConfigurations() =>
+      pickChainConfigurationFiles();
+  @override
+  Future<VpnGateDirectory> listVpnGate({
+    String? countryCode,
+    bool unknownCountry = false,
+    int offset = 0,
+    int limit = 50,
+    bool favoritesOnly = false,
+    bool statusOnly = false,
+  }) async {
+    final result = await _invoke<Map<Object?, Object?>>('listVpnGate', {
+      'country_code': countryCode,
+      'unknown_country': unknownCountry,
+      'offset': offset,
+      'limit': limit,
+      'favorites_only': favoritesOnly,
+      'status_only': statusOnly,
+    });
+    if (result == null) {
+      throw const EngineException(
+        'VPN_GATE_UNAVAILABLE',
+        'The catalogue service is unavailable.',
+      );
+    }
+    return VpnGateDirectory.fromMap(result);
+  }
+
+  @override
+  Future<void> refreshVpnGate({bool cancel = false}) async {
+    await _invoke<Object?>('refreshVpnGate', {'cancel': cancel});
+  }
+
+  @override
+  Future<void> vpnGateNode(VpnGateNodeRequest request) async {
+    await _invoke<Object?>('vpnGateNode', request.toMap());
+  }
+
+  @override
+  Future<NetworkSettingsState> saveNetworkSettings(
+    String operationId,
+    String accountId,
+    UsqueProfile values,
+    List<String> changedFields,
+  ) async {
+    final result = await _invoke<Map<Object?, Object?>>('saveNetworkSettings', {
+      'operation_id': operationId,
+      'account_id': accountId,
+      'values': values.toMap(),
+      'changed_fields': changedFields,
+    });
+    return NetworkSettingsState.fromMap(result ?? const {});
+  }
+
+  @override
+  Future<NetworkSettingsState> getNetworkSettingsState() async =>
+      NetworkSettingsState.fromMap(
+        await _invoke<Map<Object?, Object?>>('getNetworkSettingsState') ??
+            const {},
+      );
+  static const MethodChannel _channel = MethodChannel(
+    'io.github.georgexie2333.usque/engine',
+  );
+  static const EventChannel _events = EventChannel(
+    'io.github.georgexie2333.usque/engine_events',
+  );
+
+  static EngineSnapshot _snapshotFromMap(Map<Object?, Object?>? value) {
+    final map = value ?? const <Object?, Object?>{};
+    // Android sends typed listener kinds and separate platform TUN evidence,
+    // not the desktop protocol's structured frontend records. Normalize both
+    // method replies and pushed events here without consulting profile intent.
+    // Preserve explicit records if a future Android producer supplies them.
+    if (map.containsKey('frontends') ||
+        map['platform_state_observed'] != true ||
+        map['vpn_service_state'] != 'running' ||
+        map['vpn_process_state'] != 'reachable' ||
+        map['native_runtime_state'] != 'running' ||
+        map['pending_cleanup'] == true) {
+      return EngineSnapshot.fromMap(map);
+    }
+    final phase = switch (map['phase']) {
+      'connected' => FrontendPhase.active,
+      'degraded' => FrontendPhase.degraded,
+      'reconnecting' => FrontendPhase.reconnecting,
+      'preparing' ||
+      'connectingH3' ||
+      'connectingH2' => FrontendPhase.preparing,
+      'disconnected' || 'disconnecting' => FrontendPhase.disabled,
+      'error' => FrontendPhase.error,
+      _ => null,
+    };
+    if (phase == null) {
+      return EngineSnapshot.fromMap(map);
+    }
+    final frontends = <Map<String, Object>>[];
+    void add(FrontendKind kind, bool active) {
+      frontends.add({
+        'kind': kind.name,
+        'phase': (active ? phase : FrontendPhase.disabled).name,
+      });
+    }
+
+    final tunFdValid = map['tun_fd_valid'];
+    // Missing or contradictory observations remain unknown. Tunnel address
+    // availability describes the upstream transport, not a local VPN interface.
+    if (tunFdValid is bool && map['tun_interface_present'] == tunFdValid) {
+      add(FrontendKind.tunnel, tunFdValid);
+    }
+    final activeFrontends = map['active_frontends'];
+    if (activeFrontends is List &&
+        activeFrontends.every((kind) => kind is String)) {
+      add(FrontendKind.socks5, activeFrontends.contains('socks5'));
+      add(FrontendKind.http, activeFrontends.contains('http'));
+    }
+    // The shared active_listeners list cannot reliably identify each protocol;
+    // do not guess by configured/default ports or copy it onto every output.
+    return EngineSnapshot.fromMap({...map, 'frontends': frontends});
+  }
+
+  @override
+  bool get supportsSnapshotEvents => true;
+
+  @override
+  Stream<EngineSnapshotEvent> get snapshotEvents {
+    return _events.receiveBroadcastStream().map((Object? value) {
+      if (value is! Map) {
+        throw const EngineException(
+          'ENGINE_EVENT_INVALID',
+          'The Android VPN process sent an invalid status event.',
+        );
+      }
+      final map = Map<Object?, Object?>.from(value);
+      final progress = map['geo_progress'];
+      return EngineSnapshotEvent(
+        networkSettings: map['network_settings'] is Map
+            ? NetworkSettingsState.fromMap(
+                Map<Object?, Object?>.from(map['network_settings'] as Map),
+              )
+            : null,
+        snapshot: map.containsKey('phase') ? _snapshotFromMap(map) : null,
+        geoProgress: progress is Map
+            ? geoRulesProgressFromMap(Map<Object?, Object?>.from(progress))
+            : null,
+        diagnosticSession: map['diagnostic_session'] is Map
+            ? DiagnosticSession.fromMap(
+                Map<Object?, Object?>.from(map['diagnostic_session'] as Map),
+              )
+            : null,
+        diagnosticsChanged: map.containsKey('diagnostic_session'),
+      );
+    });
+  }
+
+  @override
+  Future<NetworkQualitySnapshot?> getNetworkQuality() async =>
+      (await snapshot()).networkQuality;
+
+  @override
+  Future<EngineCapabilities?> getCapabilities() async {
+    final value = await _invoke<Map<Object?, Object?>>('getCapabilities');
+    final capabilities = value == null
+        ? null
+        : EngineCapabilities.fromMap(value);
+    _continuousConnection = capabilities?.continuousConnection ?? false;
+    return capabilities;
+  }
+
+  @override
+  Future<ProfileCatalog> importLegacyProfiles(
+    List<UsqueProfile> profiles,
+    String activeProfileId,
+  ) async {
+    final result = await _invoke<Map<Object?, Object?>>(
+      'importLegacyProfiles',
+      <String, Object>{
+        'profiles': profiles.map((profile) => profile.toMap()).toList(),
+        'active_profile_id': activeProfileId,
+      },
+    );
+    final map = result ?? const <Object?, Object?>{};
+    final decodedProfiles =
+        (map['profiles'] as List?)
+            ?.whereType<Map<Object?, Object?>>()
+            .map(
+              (profile) =>
+                  UsqueProfile.fromMap(Map<String, Object?>.from(profile)),
+            )
+            .toList(growable: false) ??
+        const <UsqueProfile>[];
+    final active = map['active_profile_id'] as String?;
+    if (decodedProfiles.isEmpty || active == null) {
+      throw const EngineException(
+        'CONFIGURATION_INVALID',
+        'The Rust profile store returned an invalid catalog.',
+      );
+    }
+    return ProfileCatalog(
+      sharedNetwork: map['shared_network_profile'] is Map
+          ? UsqueProfile.fromMap(
+              Map<String, Object?>.from(map['shared_network_profile'] as Map),
+            )
+          : null,
+      profiles: decodedProfiles,
+      activeProfileId: active,
+      identityStates: _identityStatesFromMap(map),
+      identityStatuses: _identityStatusesFromMap(map),
+    );
+  }
+
+  @override
+  Future<String?> consumeLaunchTarget() =>
+      _invoke<String>('consumeLaunchTarget');
+
+  @override
+  Future<String?> beginZeroTrustLogin(String teamName) => _invoke<String>(
+    'beginZeroTrustLogin',
+    <String, Object>{'team_name': teamName},
+  );
+
+  @override
+  Future<String?> consumeZeroTrustCallback() =>
+      _invoke<String>('consumeZeroTrustCallback');
+
+  @override
+  Future<void> cancelZeroTrustLogin() => _invoke<void>('cancelZeroTrustLogin');
+
+  @override
+  Future<PlatformPreferences> platformPreferences() async {
+    final value = await _invoke<Map<Object?, Object?>>('platformPreferences');
+    return PlatformPreferences.fromMap(value ?? const <Object?, Object?>{});
+  }
+
+  @override
+  Future<void> setStartOnBoot(bool enabled) =>
+      _invoke<void>('setStartOnBoot', <String, Object>{'enabled': enabled});
+
+  @override
+  Future<void> setCloseToTray(bool enabled) async {}
+
+  @override
+  Future<void> setHideFromRecents(bool enabled) =>
+      _invoke<void>('setHideFromRecents', <String, Object>{'enabled': enabled});
+
+  @override
+  Future<void> requestAddQuickSettingsTile() =>
+      _invoke<void>('requestAddQuickSettingsTile');
+
+  @override
+  Future<PerAppProxySettings> perAppProxy() async {
+    final value = await _invoke<Map<Object?, Object?>>('perAppProxy');
+    return PerAppProxySettings.fromMap(value ?? const <Object?, Object?>{});
+  }
+
+  @override
+  Future<PerAppProxySettings> setPerAppProxy(
+    PerAppProxySettings settings,
+  ) async {
+    final value = await _invoke<Map<Object?, Object?>>(
+      'setPerAppProxy',
+      settings.toMap(),
+    );
+    return PerAppProxySettings.fromMap(value ?? settings.toMap());
+  }
+
+  @override
+  Future<List<InstalledAppInfo>> listInstalledApps() async {
+    final value = await _invoke<List<Object?>>('listInstalledApps');
+    return (value ?? const <Object?>[])
+        .whereType<Map<Object?, Object?>>()
+        .map(InstalledAppInfo.fromMap)
+        .where((app) => app.packageName.isNotEmpty)
+        .toList(growable: false);
+  }
+
+  @override
+  Future<Uint8List?> getAppIcon(String packageName) => _invoke<Uint8List>(
+    'getAppIcon',
+    <String, Object>{'package_name': packageName},
+  );
+
+  @override
+  Future<void> openAlwaysOnVpnSettings() =>
+      _invoke<void>('openAlwaysOnVpnSettings');
+
+  @override
+  Future<void> upsertProfile(UsqueProfile profile) =>
+      _invoke<void>('upsertProfile', profile.toMap());
+
+  @override
+  Future<void> renameProfile(String profileId, String name) =>
+      _invoke<void>('renameProfile', {'profile_id': profileId, 'name': name});
+
+  @override
+  Future<void> deleteProfile(String profileId) =>
+      _invoke<void>('deleteProfile', <String, Object>{'profile_id': profileId});
+
+  @override
+  Future<void> setActiveProfile(String profileId) => _invoke<void>(
+    'setActiveProfile',
+    <String, Object>{'profile_id': profileId},
+  );
+
+  @override
+  Future<void> provisionIdentity(
+    UsqueProfile profile, {
+    required IdentityProvisioningMethod method,
+    String? licenseKey,
+    String? teamName,
+    String? callbackUri,
+  }) async {
+    await _invoke<void>('provisionIdentity', <String, Object?>{
+      'profile_id': profile.id,
+      'method': method.name,
+      'license_key': licenseKey,
+      'team_name': teamName,
+      'callback_uri': callbackUri,
+      'terms_accepted': true,
+      'locale': PlatformDispatcher.instance.locale.toLanguageTag(),
+    });
+  }
+
+  @override
+  Future<ProfileCatalog> createProfileWithIdentity(
+    UsqueProfile profile, {
+    required IdentityProvisioningMethod method,
+    String? licenseKey,
+    String? teamName,
+    String? callbackUri,
+  }) async {
+    final result = await _invoke<Map<Object?, Object?>>(
+      'createProfileWithIdentity',
+      <String, Object?>{
+        'profile': profile.toMap(),
+        'method': method.name,
+        'license_key': licenseKey,
+        'team_name': teamName,
+        'callback_uri': callbackUri,
+        'terms_accepted': true,
+        'locale': PlatformDispatcher.instance.locale.toLanguageTag(),
+      },
+    );
+    final map = result ?? const <Object?, Object?>{};
+    final profiles =
+        (map['profiles'] as List?)
+            ?.whereType<Map<Object?, Object?>>()
+            .map(
+              (value) => UsqueProfile.fromMap(Map<String, Object?>.from(value)),
+            )
+            .toList(growable: false) ??
+        const <UsqueProfile>[];
+    final active = map['active_profile_id'] as String?;
+    if (profiles.isEmpty || active == null) {
+      throw const EngineException(
+        'CONFIGURATION_INVALID',
+        'The native profile store returned an invalid catalog.',
+      );
+    }
+    return ProfileCatalog(
+      profiles: profiles,
+      activeProfileId: active,
+      identityStates: _identityStatesFromMap(map),
+      identityStatuses: _identityStatusesFromMap(map),
+    );
+  }
+
+  @override
+  Future<void> reconfigureActiveProfile(UsqueProfile profile) {
+    return _invoke<void>('reconfigureActiveProfile', profile.toMap());
+  }
+
+  @override
+  Future<void> updateProxyAuth(
+    String profileId, {
+    required String username,
+    required String password,
+    bool confirmed = true,
+  }) async {
+    if ((await getCapabilities())?.sharedProxyAuthApplication != true) {
+      throw const EngineException(
+        'PROXY_AUTH_UNSUPPORTED',
+        'Update the Engine before saving shared credentials.',
+      );
+    }
+    return _invoke<void>('updateProxyAuth', <String, Object>{
+      'profile_id': profileId,
+      'username': username,
+      'password': password,
+      'confirmed': confirmed,
+    });
+  }
+
+  @override
+  Future<void> copyLicenseKey(String profileId) => _invoke<void>(
+    'copyLicenseKey',
+    <String, Object>{'profile_id': profileId},
+  );
+
+  @override
+  Future<void> updateLicenseKey(String profileId, String licenseKey) =>
+      _invoke<void>('updateLicenseKey', <String, Object>{
+        'profile_id': profileId,
+        'license_key': licenseKey,
+      });
+
+  @override
+  Future<void> unbindLicenseKey(String profileId) => _invoke<void>(
+    'unbindLicenseKey',
+    <String, Object>{'profile_id': profileId},
+  );
+
+  @override
+  Future<String?> exportWarpSecret(String profileId) => _invoke<String>(
+    'exportWarpSecret',
+    <String, Object>{'profile_id': profileId},
+  );
+
+  @override
+  Future<EngineSnapshot> connect(UsqueProfile profile) async {
+    final result = await _invoke<Map<Object?, Object?>>('connect', {
+      ...profile.toMap(),
+      if (_continuousConnection) 'continuous': true,
+    });
+    return _snapshotFromMap(result);
+  }
+
+  @override
+  Future<EngineSnapshot> disconnect() async {
+    final result = await _invoke<Map<Object?, Object?>>('disconnect');
+    return _snapshotFromMap(result);
+  }
+
+  @override
+  Future<EngineSnapshot> retry() async {
+    final result = await _invoke<Map<Object?, Object?>>('retry', {
+      if (_continuousConnection) 'continuous': true,
+    });
+    return _snapshotFromMap(result);
+  }
+
+  @override
+  Future<EngineSnapshot> snapshot() async {
+    final result = await _invoke<Map<Object?, Object?>>('snapshot');
+    return _snapshotFromMap(result);
+  }
+
+  @override
+  Future<DiagnosticSession> startDiagnostics(DiagnosticMode mode) async {
+    final result = await _invoke<Map<Object?, Object?>>(
+      'startDiagnostics',
+      <String, Object>{'mode': mode.name},
+    );
+    return DiagnosticSession.fromMap(result ?? const <Object?, Object?>{});
+  }
+
+  @override
+  Future<DiagnosticSession> cancelDiagnostics(String sessionId) async {
+    final result = await _invoke<Map<Object?, Object?>>(
+      'cancelDiagnostics',
+      <String, Object>{'session_id': sessionId},
+    );
+    return DiagnosticSession.fromMap(result ?? const <Object?, Object?>{});
+  }
+
+  @override
+  Future<DiagnosticSession?> getDiagnostics() async {
+    final result = await _invoke<Map<Object?, Object?>>('getDiagnostics');
+    if (result == null || (result['session_id'] as String? ?? '').isEmpty) {
+      return null;
+    }
+    return DiagnosticSession.fromMap(result);
+  }
+
+  @override
+  Future<ConnectionTimeline> getConnectionTimeline() async {
+    // Android exposes its live platform/runtime history through the same map
+    // contract. Older native builds return an empty map, which is a valid
+    // unknown timeline rather than fabricated measurements.
+    final result = await _invoke<Map<Object?, Object?>>(
+      'getConnectionTimeline',
+    );
+    return connectionTimelineFromMap(result ?? const <Object?, Object?>{});
+  }
+
+  @override
+  Future<String?> exportDiagnostics({String? diagnosticSessionId}) =>
+      _invoke<String>('exportDiagnostics', <String, Object?>{
+        'diagnostic_session_id': ?diagnosticSessionId,
+      });
+
+  @override
+  Future<UpdateCheckResult> checkForUpdates({bool manual = true}) async {
+    final result = await _invoke<Map<Object?, Object?>>(
+      'checkForUpdates',
+      <String, Object>{'manual': manual},
+    );
+    return UpdateCheckResult.fromMap(result ?? const <Object?, Object?>{});
+  }
+
+  @override
+  Future<String> getUpdateCacheDirectory() async {
+    final result = await _invoke<String>('getUpdateCacheDirectory');
+    if (result == null || result.isEmpty) {
+      throw const EngineException(
+        'UPDATE_STORAGE_UNAVAILABLE',
+        'The platform did not provide an update cache directory.',
+      );
+    }
+    return result;
+  }
+
+  @override
+  Future<void> verifyUpdatePackage({
+    required String path,
+    required String version,
+    required UpdatePackage package,
+  }) => _invoke<void>('verifyUpdatePackage', <String, Object>{
+    'path': path,
+    'version': version,
+    'package': package.toMap(),
+  });
+
+  @override
+  Future<void> installUpdatePackage({
+    required String path,
+    required String version,
+    required UpdatePackage package,
+  }) => _invoke<void>('installUpdatePackage', <String, Object>{
+    'path': path,
+    'version': version,
+    'package': package.toMap(),
+  });
+
+  @override
+  Future<GeoRulesList> listGeoRules() async {
+    final result = await _invoke<Map<Object?, Object?>>('listGeoRules');
+    return _geoRulesListFromMap(result ?? const <Object?, Object?>{});
+  }
+
+  @override
+  Future<List<GeoRulesUpdateResult>> downloadGeoRules(
+    String countryCode,
+  ) async {
+    final result = await _invoke<Map<Object?, Object?>>(
+      'downloadGeoRules',
+      <String, Object>{'country_code': countryCode},
+    );
+    return _geoRulesUpdateFromMap(result ?? const <Object?, Object?>{});
+  }
+
+  @override
+  Future<List<GeoRulesUpdateResult>> updateAdsRules() async {
+    final result = await _invoke<Map<Object?, Object?>>('updateAdsRules');
+    return _geoRulesUpdateFromMap(result ?? const <Object?, Object?>{});
+  }
+
+  @override
+  Future<List<GeoRulesUpdateResult>> updateAllGeoRules() async {
+    final result = await _invoke<Map<Object?, Object?>>('updateAllGeoRules');
+    return _geoRulesUpdateFromMap(result ?? const <Object?, Object?>{});
+  }
+
+  @override
+  Future<void> clearAllData({required bool confirmed}) =>
+      _invoke<void>('clearAllData', <String, Object>{'confirmed': confirmed});
+
+  @override
+  void dispose() {}
+
+  Future<T?> _invoke<T>(String method, [Object? arguments]) async {
+    try {
+      return await _channel.invokeMethod<T>(method, arguments);
+    } on MissingPluginException {
+      throw const EngineException(
+        'ENGINE_UNAVAILABLE',
+        'The native Usque Engine is not available in this build yet.',
+      );
+    } on PlatformException catch (error) {
+      throw EngineException(
+        error.code,
+        error.message ?? 'The native engine rejected this operation.',
+      );
+    }
+  }
+}
+
+GeoRulesList _geoRulesListFromMap(Map<Object?, Object?> map) {
+  final entries = (map['entries'] as List?)
+      ?.whereType<Map<Object?, Object?>>()
+      .map(
+        (entry) => GeoRulesEntry(
+          countryCode: entry['country_code'] as String? ?? '',
+          hasGeoip: entry['has_geoip'] as bool? ?? false,
+          hasGeosite: entry['has_geosite'] as bool? ?? false,
+          lastUpdatedUnixMilliseconds:
+              (entry['last_updated_unix_milliseconds'] as num?)?.toInt() ?? 0,
+        ),
+      )
+      .where((entry) => entry.countryCode.isNotEmpty)
+      .toList(growable: false);
+  return GeoRulesList(
+    entries: entries ?? const <GeoRulesEntry>[],
+    lastSuccessfulUpdateUnixMilliseconds:
+        (map['last_successful_update_unix_milliseconds'] as num?)?.toInt() ?? 0,
+    hasGlobalGeosite: map['has_global_geosite'] as bool? ?? false,
+    hasAds: map['has_ads'] == true,
+    adsRevision: map['ads_revision'] as String? ?? '',
+    globalGeositeUpdatedUnixMilliseconds:
+        (map['global_geosite_updated_unix_milliseconds'] as num?)?.toInt() ?? 0,
+  );
+}
+
+List<GeoRulesUpdateResult> _geoRulesUpdateFromMap(Map<Object?, Object?> map) {
+  return (map['results'] as List?)
+          ?.whereType<Map<Object?, Object?>>()
+          .map(
+            (result) => GeoRulesUpdateResult(
+              countryCode: result['country_code'] as String? ?? '',
+              status: switch (result['status'] as String? ?? '') {
+                'up_to_date' => GeoRulesUpdateStatus.upToDate,
+                'failed' => GeoRulesUpdateStatus.failed,
+                _ => GeoRulesUpdateStatus.updated,
+              },
+              reason: result['reason'] as String? ?? '',
+              artifactKind: result['artifact_kind'] as String? ?? '',
+              artifactScope: result['artifact_scope'] as String? ?? '',
+            ),
+          )
+          .toList(growable: false) ??
+      const <GeoRulesUpdateResult>[];
+}
+
+GeoRulesProgress geoRulesProgressFromMap(Map<Object?, Object?> map) {
+  return GeoRulesProgress(
+    currentFile: map['current_file'] as String? ?? '',
+    completed: (map['completed'] as num?)?.toInt() ?? 0,
+    total: (map['total'] as num?)?.toInt() ?? 0,
+  );
+}
+
+Map<String, ProfileIdentityState> _identityStatesFromMap(
+  Map<Object?, Object?> map,
+) {
+  final states = <String, ProfileIdentityState>{};
+  for (final value in (map['identity_statuses'] as List?) ?? const <Object>[]) {
+    if (value is! Map) continue;
+    final id = value['profile_id'];
+    final raw = value['state'];
+    if (id is! String || raw is! String) continue;
+    states[id] = ProfileIdentityState.values.firstWhere(
+      (state) => state.name == raw,
+      orElse: () => ProfileIdentityState.invalid,
+    );
+  }
+  return Map<String, ProfileIdentityState>.unmodifiable(states);
+}
+
+Map<String, ProfileIdentityStatus> _identityStatusesFromMap(
+  Map<Object?, Object?> map,
+) {
+  final statuses = <String, ProfileIdentityStatus>{};
+  for (final value in (map['identity_statuses'] as List?) ?? const <Object>[]) {
+    if (value is! Map) continue;
+    final id = value['profile_id'];
+    final rawState = value['state'];
+    if (id is! String || rawState is! String) continue;
+    final state = ProfileIdentityState.values.firstWhere(
+      (item) => item.name == rawState,
+      orElse: () => ProfileIdentityState.invalid,
+    );
+    final rawLicense = value['license_state'];
+    final licenseState = LicenseState.values.firstWhere(
+      (item) => item.name == rawLicense,
+      orElse: () => LicenseState.unknown,
+    );
+    statuses[id] = ProfileIdentityStatus(
+      state: state,
+      licenseState: licenseState,
+      accountType: value['account_type'] as String? ?? '',
+      cleanupPending: value['cleanup_pending'] as bool? ?? false,
+      provider: IdentityProvider.values.firstWhere(
+        (item) => item.name == value['provider'],
+        orElse: () => IdentityProvider.consumer,
+      ),
+      organization: value['organization'] as String? ?? '',
+      registeredEndpointIpv4:
+          value['registered_endpoint_ipv4'] as String? ?? '',
+      registeredEndpointIpv6:
+          value['registered_endpoint_ipv6'] as String? ?? '',
+    );
+  }
+  return Map<String, ProfileIdentityStatus>.unmodifiable(statuses);
+}

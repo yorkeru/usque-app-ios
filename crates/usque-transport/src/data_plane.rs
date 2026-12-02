@@ -1,0 +1,2654 @@
+//! Backend-neutral runtime and TUN I/O. Platform lifecycle code owns this
+//! boundary without learning CONNECT-IP or L4 implementation details.
+use crate::geo_direct::GeoDirectPolicy;
+use crate::h2::{MasqueTlsIdentity, TransportError};
+use crate::l4::{L4Runtime, L4TunIo};
+use crate::masque_runtime::{MasqueRuntime, MasqueTunIo};
+use crate::netstack::{
+    ManagedTunnelMonitor, ProxyPerformanceSnapshot, RuntimeHealth, RuntimePath, TrafficSnapshot,
+};
+use crate::pin_refresh::EndpointPinRefresher;
+use crate::socket::SocketProtector;
+use crate::{ConnectionTimelineSnapshot, NetworkQualitySnapshot};
+use bytes::{Bytes, BytesMut};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
+use std::sync::Arc;
+use std::time::Duration;
+use tokio::sync::watch;
+use tokio::time::Instant;
+use tokio_util::sync::CancellationToken;
+use usque_core::vpngate::{
+    FinalNetworkParameters, GateFailure, GateStatus, PreparedProfile, ServerSummary,
+};
+use usque_core::{DataPlaneMode, L4Snapshot, Profile, TransportFailure};
+
+pub struct DataPlaneRuntime {
+    endpoint_pool: usque_core::EndpointPool,
+    endpoint_preset_tier: Option<usque_core::EndpointPresetTier>,
+    inner: RuntimeInner,
+    gate: Option<Box<GateRuntime>>,
+    warp_network: FinalNetworkParameters,
+    final_blocked: bool,
+    stopped: bool,
+    transition_status: GateStatus,
+    pending_frontends: Option<Profile>,
+    activation_deadline: Option<Instant>,
+    prebound_frontends: Option<crate::masque_runtime::PendingFrontends>,
+}
+
+/// A validated application-rule replacement. Preparing never changes live
+/// routes; publication also verifies that its physical-network epoch survived
+/// persistence and any frontend work.
+pub struct PreparedTrafficPolicyUpdate {
+    routing: crate::geo_direct::PreparedRoutingUpdate,
+    generation: Option<u64>,
+    tunnel: bool,
+}
+#[derive(Default)]
+pub struct VpnGateStart {
+    pub continuous: bool,
+    pub selected: Option<(ServerSummary, PreparedProfile)>,
+    pub status: Option<watch::Sender<GateStatus>>,
+    /// Cancels startup only; the established OpenVPN worker owns its lifetime.
+    pub cancellation: CancellationToken,
+    pub deadline: Option<Instant>,
+}
+pub type ChainExitStart = VpnGateStart;
+struct StartupContext {
+    telemetry: crate::ConnectionTelemetry,
+    cancellation: CancellationToken,
+    deadline: Option<Instant>,
+}
+
+struct GateRuntime {
+    frontend: GateFrontend,
+    driver: ExitDriver,
+    network: FinalNetworkParameters,
+    server: ServerSummary,
+}
+enum RuntimeInner {
+    ConnectIp(Box<MasqueRuntime>),
+    L4(Box<L4Runtime>),
+}
+
+enum ExitDriver {
+    Vpn(crate::vpngate::GateDriver),
+    Proxy(Arc<crate::proxy_exit::ProxyDialer>),
+}
+impl ExitDriver {
+    fn status(&self) -> watch::Receiver<GateStatus> {
+        match self {
+            Self::Vpn(d) => d.status.clone(),
+            Self::Proxy(d) => d.status.subscribe(),
+        }
+    }
+    fn cancel(&self) {
+        match self {
+            Self::Vpn(d) => d.cancel(),
+            Self::Proxy(d) => d.cancellation.cancel(),
+        }
+    }
+    fn admit(&self) {
+        match self {
+            Self::Vpn(d) => d.admit(),
+            Self::Proxy(d) => {
+                if !d.cancellation.is_cancelled() {
+                    d.admitted.store(true, std::sync::atomic::Ordering::Release);
+                    if d.verified.load(std::sync::atomic::Ordering::Acquire) {
+                        d.status
+                            .send_modify(|s| s.stage = usque_core::vpngate::GateStage::Connected);
+                    }
+                }
+            }
+        }
+    }
+    fn fail(&self, reason: GateFailure) {
+        match self {
+            Self::Vpn(d) => d.fail(reason),
+            Self::Proxy(d) => d.fail(reason),
+        }
+    }
+    async fn shutdown(&mut self) -> bool {
+        match self {
+            Self::Vpn(d) => d.shutdown().await,
+            Self::Proxy(d) => {
+                d.cancellation.cancel();
+                true
+            }
+        }
+    }
+}
+
+enum GateFrontend {
+    Packet(Box<MasqueRuntime>),
+    Stream(Box<L4Runtime>),
+}
+impl GateFrontend {
+    fn ads_policy(&self) -> &GeoDirectPolicy {
+        match self {
+            Self::Packet(r) => r.ads_policy(),
+            Self::Stream(r) => r.ads_policy(),
+        }
+    }
+    fn update_traffic_policy(&self, disabled: bool) {
+        match self {
+            Self::Packet(r) => r.update_traffic_policy(disabled),
+            Self::Stream(r) => r.update_traffic_policy(disabled),
+        }
+    }
+    fn internal_network(&self) -> crate::InternalNetwork {
+        match self {
+            Self::Packet(r) => r.internal_network(),
+            Self::Stream(r) => r.internal_network(),
+        }
+    }
+    fn monitor(&self) -> ManagedTunnelMonitor {
+        match self {
+            Self::Packet(r) => r.monitor(),
+            Self::Stream(r) => r.monitor.clone(),
+        }
+    }
+    fn diagnostic_dns_context(&self) -> (Arc<dyn SocketProtector>, CancellationToken) {
+        match self {
+            Self::Packet(r) => r.diagnostic_dns_context(),
+            Self::Stream(r) => r.diagnostic_dns_context(),
+        }
+    }
+    fn performance(&self) -> ProxyPerformanceSnapshot {
+        match self {
+            Self::Packet(r) => r.performance(),
+            Self::Stream(r) => r.performance(),
+        }
+    }
+    fn failure(&self) -> Option<String> {
+        match self {
+            Self::Packet(r) => r.failure(),
+            Self::Stream(r) => r.failure(),
+        }
+    }
+    fn listeners(&self) -> &[SocketAddr] {
+        match self {
+            Self::Packet(r) => r.listeners(),
+            Self::Stream(r) => r.listeners(),
+        }
+    }
+    fn socks5_listeners(&self) -> &[SocketAddr] {
+        match self {
+            Self::Packet(r) => r.socks5_listeners(),
+            Self::Stream(r) => r.socks5_listeners(),
+        }
+    }
+    fn http_listeners(&self) -> &[SocketAddr] {
+        match self {
+            Self::Packet(r) => r.http_listeners(),
+            Self::Stream(r) => r.http_listeners(),
+        }
+    }
+    async fn reconfigure_frontends(&mut self, p: &Profile) -> Result<(), TransportError> {
+        match self {
+            Self::Packet(r) => r.reconfigure_frontends(p).await,
+            Self::Stream(r) => r.reconfigure_frontends(p).await,
+        }
+    }
+    fn attach_tun(&mut self) -> Result<TunIoInner, TransportError> {
+        match self {
+            Self::Packet(r) => r.attach_tun().map(TunIoInner::ConnectIp),
+            Self::Stream(r) => r
+                .bridge
+                .as_mut()
+                .ok_or(TransportError::UnsupportedOperatingMode)?
+                .attach()
+                .map(TunIoInner::L4),
+        }
+    }
+    fn detach_tun(&mut self) {
+        match self {
+            Self::Packet(r) => r.detach_tun(),
+            Self::Stream(r) => {
+                if let Some(b) = &r.bridge {
+                    b.cancel();
+                }
+            }
+        }
+    }
+    async fn send_owned_packet(&self, packet: Bytes) -> Result<(), TransportError> {
+        match self {
+            Self::Packet(r) => r.send_owned_packet(packet).await,
+            Self::Stream(r) => r
+                .bridge
+                .as_ref()
+                .ok_or(TransportError::TunnelClosed)?
+                .outgoing
+                .send(packet)
+                .await
+                .map_err(|_| TransportError::TunnelClosed),
+        }
+    }
+    fn cancel_immediately(&mut self) {
+        match self {
+            Self::Packet(r) => r.cancel_immediately(),
+            Self::Stream(r) => r.cancel_immediately(),
+        }
+    }
+    async fn shutdown(&mut self) {
+        match self {
+            Self::Packet(r) => r.shutdown().await,
+            Self::Stream(r) => r.shutdown().await,
+        }
+    }
+}
+
+impl DataPlaneRuntime {
+    fn ads_policy(&self) -> &GeoDirectPolicy {
+        if let Some(gate) = &self.gate {
+            gate.frontend.ads_policy()
+        } else {
+            match &self.inner {
+                RuntimeInner::ConnectIp(r) => r.ads_policy(),
+                RuntimeInner::L4(r) => r.ads_policy(),
+            }
+        }
+    }
+    pub fn ads_revision(&self) -> String {
+        self.ads_policy().ads_revision().unwrap_or_default()
+    }
+    pub fn supports_live_ads(&self) -> bool {
+        self.ads_policy().supports_live_ads()
+    }
+    pub fn update_ads_enabled(&self, enabled: bool) {
+        self.ads_policy().update_ads_enabled(enabled);
+    }
+    pub fn prepare_routing_update(
+        &self,
+        profile: &Profile,
+    ) -> Result<PreparedTrafficPolicyUpdate, TransportError> {
+        if self.stopped
+            || self.final_blocked
+            || self.prebound_frontends.is_some()
+            || self.pending_frontends.is_some()
+        {
+            return Err(TransportError::TunnelClosed);
+        }
+        self.prepare_routing_policy(profile)
+    }
+
+    fn prepare_routing_policy(
+        &self,
+        profile: &Profile,
+    ) -> Result<PreparedTrafficPolicyUpdate, TransportError> {
+        let routing = self
+            .ads_policy()
+            .prepare_routing_update(profile)
+            .map_err(|error| TransportError::Netstack(error.to_string()))?;
+        let (protector, cancellation) = self.diagnostic_dns_context();
+        if cancellation.is_cancelled() {
+            return Err(TransportError::TunnelClosed);
+        }
+        if routing.changes_rules() {
+            validate_routing_resources(&routing, profile.frontends.tunnel, protector.as_ref())?;
+        }
+        Ok(PreparedTrafficPolicyUpdate {
+            routing,
+            generation: protector.network_generation(),
+            tunnel: profile.frontends.tunnel,
+        })
+    }
+    pub fn publish_routing_update(
+        &mut self,
+        prepared: PreparedTrafficPolicyUpdate,
+    ) -> Result<(), TransportError> {
+        if self.stopped
+            || self.final_blocked
+            || self.prebound_frontends.is_some()
+            || self.pending_frontends.is_some()
+        {
+            return Err(TransportError::TunnelClosed);
+        }
+        self.publish_routing_policy(prepared)
+    }
+
+    fn publish_routing_policy(
+        &self,
+        prepared: PreparedTrafficPolicyUpdate,
+    ) -> Result<(), TransportError> {
+        let (protector, cancellation) = self.diagnostic_dns_context();
+        if cancellation.is_cancelled() {
+            return Err(TransportError::TunnelClosed);
+        }
+        if prepared.routing.changes_rules() && protector.network_generation() != prepared.generation
+        {
+            return Err(TransportError::Netstack(
+                crate::socket::STALE_GENERATION_REASON.into(),
+            ));
+        }
+        if prepared.routing.changes_rules() {
+            validate_routing_resources(&prepared.routing, prepared.tunnel, protector.as_ref())?;
+        }
+        self.ads_policy()
+            .publish_routing_update(prepared.routing)
+            .map_err(|error| TransportError::Netstack(error.to_string()))
+    }
+    /// The authenticated endpoint eligibility is frozen for this outer runtime.
+    pub fn endpoint_pool(&self) -> usque_core::EndpointPool {
+        self.endpoint_pool
+    }
+    pub fn endpoint_preset_tier(&self) -> Option<usque_core::EndpointPresetTier> {
+        self.endpoint_preset_tier
+    }
+    /// Only the final application frontend observes this policy. The outer
+    /// transport and an optional WARP underlay remain untouched.
+    pub fn update_traffic_policy(&mut self, disable_quic: bool) {
+        if let Some(pending) = &mut self.pending_frontends {
+            pending.disable_quic = disable_quic;
+        }
+        if let Some(pending) = &self.prebound_frontends {
+            pending.update_traffic_policy(disable_quic);
+            return;
+        }
+        if let Some(gate) = &self.gate {
+            gate.frontend.update_traffic_policy(disable_quic);
+        } else {
+            match &self.inner {
+                RuntimeInner::ConnectIp(runtime) => runtime.update_traffic_policy(disable_quic),
+                RuntimeInner::L4(runtime) => runtime.update_traffic_policy(disable_quic),
+            }
+        }
+    }
+    pub async fn start_with_geo_policy(
+        profile: &Profile,
+        identity: MasqueTlsIdentity,
+        protector: Arc<dyn SocketProtector>,
+        refresher: Option<Arc<dyn EndpointPinRefresher>>,
+        policy: Arc<GeoDirectPolicy>,
+    ) -> Result<Self, TransportError> {
+        Self::start_with_geo_policy_and_telemetry(
+            profile,
+            identity,
+            protector,
+            refresher,
+            policy,
+            crate::ConnectionTelemetry::default(),
+        )
+        .await
+    }
+
+    async fn start_with_geo_policy_and_telemetry(
+        profile: &Profile,
+        identity: MasqueTlsIdentity,
+        protector: Arc<dyn SocketProtector>,
+        refresher: Option<Arc<dyn EndpointPinRefresher>>,
+        policy: Arc<GeoDirectPolicy>,
+        telemetry: crate::ConnectionTelemetry,
+    ) -> Result<Self, TransportError> {
+        policy.start_ads_watcher();
+        if profile.chain_enabled() {
+            // Every caller must supply a validated pinned profile explicitly.
+            return Err(TransportError::VpnGate(GateFailure::Configuration));
+        }
+        let warp_network = FinalNetworkParameters {
+            ipv4: Some(identity.assigned_ipv4),
+            ipv6: Some(identity.assigned_ipv6),
+            mtu: profile.mtu,
+            dns_servers: profile.dns_servers.clone(),
+        };
+        let endpoint_pool = identity.endpoint_pool();
+        let endpoint_preset_tier = identity.endpoint_preset_tier().ok();
+        let inner = match profile.data_plane {
+            DataPlaneMode::ConnectIp => RuntimeInner::ConnectIp(Box::new(
+                MasqueRuntime::start_with_geo_policy_and_telemetry(
+                    profile, identity, protector, refresher, policy, telemetry,
+                )
+                .await?,
+            )),
+            DataPlaneMode::L4Proxy => RuntimeInner::L4(Box::new(
+                L4Runtime::start_with_telemetry(
+                    profile, identity, protector, refresher, policy, telemetry,
+                )
+                .await?,
+            )),
+        };
+        Ok(Self {
+            endpoint_pool,
+            endpoint_preset_tier,
+            inner,
+            gate: None,
+            warp_network,
+            final_blocked: false,
+            stopped: false,
+            transition_status: GateStatus::default(),
+            pending_frontends: None,
+            activation_deadline: None,
+            prebound_frontends: None,
+        })
+    }
+
+    pub async fn start_with_vpngate(
+        profile: &Profile,
+        identity: MasqueTlsIdentity,
+        protector: Arc<dyn SocketProtector>,
+        refresher: Option<Arc<dyn EndpointPinRefresher>>,
+        policy: Arc<GeoDirectPolicy>,
+        gate: VpnGateStart,
+    ) -> Result<Self, TransportError> {
+        Self::start_with_vpngate_and_telemetry(
+            profile,
+            identity,
+            protector,
+            refresher,
+            policy,
+            gate,
+            crate::ConnectionTelemetry::default(),
+        )
+        .await
+    }
+
+    async fn start_cancellable(
+        profile: &Profile,
+        identity: MasqueTlsIdentity,
+        protector: Arc<dyn SocketProtector>,
+        refresher: Option<Arc<dyn EndpointPinRefresher>>,
+        policy: Arc<GeoDirectPolicy>,
+        context: StartupContext,
+    ) -> Result<Self, TransportError> {
+        let startup = Self::start_with_geo_policy_and_telemetry(
+            profile,
+            identity,
+            protector,
+            refresher,
+            policy,
+            context.telemetry.clone(),
+        );
+        tokio::pin!(startup);
+        let failure = tokio::select! {
+            biased;
+            _ = context.cancellation.cancelled() => TransportError::TunnelClosed,
+            _ = async { match context.deadline { Some(at) => tokio::time::sleep_until(at).await, None => std::future::pending().await } } => TransportError::ConnectTimeout,
+            result = &mut startup => return result,
+        };
+        context.telemetry.cancel_startup();
+        if let Ok(mut runtime) = startup.await {
+            runtime.shutdown().await;
+        }
+        Err(failure)
+    }
+
+    /// Keeps startup evidence available to the caller even when no runtime is returned.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "the existing startup inputs and caller-owned evidence must share one cancellation and deadline scope"
+    )]
+    pub async fn start_with_vpngate_and_telemetry(
+        profile: &Profile,
+        identity: MasqueTlsIdentity,
+        protector: Arc<dyn SocketProtector>,
+        refresher: Option<Arc<dyn EndpointPinRefresher>>,
+        policy: Arc<GeoDirectPolicy>,
+        gate: VpnGateStart,
+        telemetry: crate::ConnectionTelemetry,
+    ) -> Result<Self, TransportError> {
+        policy.start_ads_watcher();
+        let VpnGateStart {
+            continuous,
+            selected,
+            status,
+            cancellation,
+            deadline,
+        } = gate;
+        if continuous {
+            telemetry.enable_continuous_connection();
+        }
+        let overall_deadline = deadline
+            .unwrap_or_else(|| Instant::now() + usque_core::endpoint_connection_budget(profile));
+        let underlay_deadline =
+            overall_deadline.min(Instant::now() + usque_core::endpoint_underlay_budget(profile));
+        if !profile.chain_enabled() {
+            return Self::start_cancellable(
+                profile,
+                identity,
+                protector,
+                refresher,
+                policy,
+                StartupContext {
+                    telemetry,
+                    cancellation,
+                    deadline: (!continuous).then_some(underlay_deadline),
+                },
+            )
+            .await;
+        }
+        let selected = selected.ok_or(TransportError::VpnGate(GateFailure::Configuration))?;
+        if let Some(status) = &status {
+            status.send_replace(GateStatus {
+                stage: usque_core::vpngate::GateStage::ConnectingWarp,
+                current_server: Some(selected.0.clone()),
+                current_profile: selected.1.summary.clone(),
+                ..Default::default()
+            });
+        }
+        let mut underlay_profile = profile.clone();
+        underlay_profile.disable_chain();
+        if underlay_profile.proxy.dns_mode == usque_core::ProxyDnsMode::EdgeResolved {
+            underlay_profile.proxy.dns_mode = usque_core::ProxyDnsMode::Remote;
+        }
+        // The final MTU belongs to the exit. Keep WARP's private packet stack
+        // at the IPv6 minimum so encapsulated UDP fits its bounded fragments.
+        underlay_profile.mtu = crate::chain_mss::WARP_MTU;
+        underlay_profile.disable_quic = false;
+        underlay_profile.frontends.socks5 = false;
+        underlay_profile.frontends.http = false;
+        underlay_profile.proxy.system_proxy = false;
+        underlay_profile.canonicalize_mode();
+        let mut runtime = Self::start_cancellable(
+            &underlay_profile,
+            identity,
+            protector.clone(),
+            refresher,
+            policy.clone(),
+            StartupContext {
+                telemetry,
+                cancellation: cancellation.clone(),
+                deadline: (!continuous).then_some(underlay_deadline),
+            },
+        )
+        .await?;
+        runtime.quiesce_final();
+        runtime.transition_status.current_server = Some(selected.0.clone());
+        runtime.transition_status.current_profile = selected.1.summary.clone();
+        if continuous
+            && !matches!(
+                selected.1.custom.as_deref(),
+                Some(usque_core::chain_exit::ValidatedProfile::Proxy(_))
+            )
+        {
+            let pending_profile = final_profile(
+                profile,
+                &FinalNetworkParameters {
+                    ipv4: None,
+                    ipv6: None,
+                    dns_servers: vec![],
+                    mtu: profile.mtu,
+                },
+            );
+            let services = match &runtime.inner {
+                RuntimeInner::ConnectIp(inner) => inner.proxy_services(&pending_profile),
+                RuntimeInner::L4(inner) => inner.proxy_services(),
+            };
+            runtime.prebound_frontends = Some(crate::masque_runtime::PendingFrontends::start(
+                &pending_profile,
+                services,
+            )?);
+        }
+        loop {
+            if continuous
+                && !matches!(
+                    selected.1.custom.as_deref(),
+                    Some(usque_core::chain_exit::ValidatedProfile::Proxy(_))
+                )
+                && let Err(error) = runtime
+                    .underlay_monitor()
+                    .wait_until_ready(&cancellation)
+                    .await
+            {
+                runtime.shutdown().await;
+                return Err(error);
+            }
+            let deadline = if continuous {
+                Instant::now() + Duration::from_secs(180)
+            } else if profile.endpoint.selection == usque_core::EndpointSelection::Automatic {
+                overall_deadline.min(Instant::now() + Duration::from_secs(180))
+            } else {
+                overall_deadline
+            };
+            runtime.activation_deadline = Some(deadline);
+            match runtime
+                .install_gate(
+                    profile,
+                    protector.clone(),
+                    policy.clone(),
+                    VpnGateStart {
+                        continuous,
+                        selected: Some(selected.clone()),
+                        status: status.clone(),
+                        cancellation: cancellation.clone(),
+                        deadline: Some(deadline),
+                    },
+                )
+                .await
+            {
+                Ok(()) => break,
+                Err(error) => {
+                    let error = runtime.preserve_underlay_error(error);
+                    let failure = error.failure(None, None);
+                    if continuous
+                        && !cancellation.is_cancelled()
+                        && failure.retryable
+                        && failure.action() != usque_core::FailureAction::Stop
+                        && failure.code != usque_core::TransportFailureCode::EndpointPinMismatch
+                    {
+                        tokio::select! {
+                            biased;
+                            _ = cancellation.cancelled() => { runtime.shutdown().await; return Err(TransportError::TunnelClosed); },
+                            _ = tokio::time::sleep(usque_core::recovery::RETRY_INTERVAL) => {},
+                        }
+                        continue;
+                    }
+                    let reason = match error {
+                        TransportError::VpnGate(reason) => reason,
+                        _ => GateFailure::Transport,
+                    };
+                    if let Some(status) = &status {
+                        runtime.transition_status = status.borrow().clone();
+                    }
+                    runtime.fail_gate(reason).await;
+                    if let Some(status) = &status {
+                        status.send_replace(runtime.gate_status());
+                    }
+                    runtime.shutdown().await;
+                    return Err(error);
+                }
+            }
+        }
+        Ok(runtime)
+    }
+    pub fn headless_profile(profile: &Profile) -> Profile {
+        let mut headless = profile.clone();
+        headless.disable_chain();
+        headless.disable_quic = false;
+        headless.frontends = usque_core::FrontendSettings {
+            tunnel: false,
+            socks5: false,
+            http: false,
+        };
+        headless.proxy.system_proxy = false;
+        // Listener passwords are injected only into normal connection sessions.
+        // Headless tasks have no listener and must not require that vault secret.
+        headless.proxy.auth_username = None;
+        headless.proxy.auth_password = None;
+        headless.geo_direct_countries.clear();
+        headless.bypass_domains.clear();
+        headless.routing = Default::default();
+        headless.split_exclusions.clear();
+        headless.canonicalize_mode();
+        headless
+    }
+    async fn install_gate(
+        &mut self,
+        profile: &Profile,
+        protector: Arc<dyn SocketProtector>,
+        policy: Arc<GeoDirectPolicy>,
+        gate: VpnGateStart,
+    ) -> Result<(), TransportError> {
+        let VpnGateStart {
+            continuous,
+            selected,
+            status,
+            cancellation,
+            deadline,
+        } = gate;
+        let selected = selected.ok_or(TransportError::VpnGate(GateFailure::Configuration))?;
+        let (server, prepared) = selected;
+        let matches = if let Some(chain) = profile.custom_chain() {
+            prepared.summary.as_ref().is_some_and(|summary| {
+                Some(summary.id) == chain.profile_id
+                    && Some(summary.revision) == chain.revision
+                    && summary.source == chain.source
+                    && prepared.proton_server_id == chain.proton_server_id
+                    && !(summary.protocol.requires_udp()
+                        && profile.data_plane == DataPlaneMode::L4Proxy)
+            })
+        } else {
+            profile
+                .vpn_gate
+                .selection
+                .as_ref()
+                .is_some_and(|selection| {
+                    selection.server_id == server.id
+                        && selection.config_sha256 == server.config_sha256
+                })
+        };
+        if !matches {
+            return Err(TransportError::VpnGate(GateFailure::Configuration));
+        }
+        let proton_source = prepared.summary.as_ref().is_some_and(|summary| {
+            summary.source == usque_core::chain_exit::ChainSource::ProtonVpn
+        });
+        if proton_source
+            && (!cfg!(feature = "wireguard")
+                || !matches!(
+                    prepared.custom.as_deref(),
+                    Some(usque_core::chain_exit::ValidatedProfile::WireGuard(_))
+                ))
+            || proton_source != prepared.proton.is_some()
+            || !proton_source && prepared.proton_persistence.is_some()
+        {
+            return Err(TransportError::VpnGate(GateFailure::Configuration));
+        }
+        if let Some(usque_core::chain_exit::ValidatedProfile::Proxy(config)) =
+            prepared.custom.as_deref()
+        {
+            let mut network = self.warp_network.clone();
+            network.mtu = profile.mtu;
+            if !config.dns_servers.is_empty() {
+                network.dns_servers = config.dns_servers.clone();
+            }
+            let effective = final_profile(profile, &network);
+            let mut frontend = L4Runtime::start_proxy(
+                &effective,
+                &prepared,
+                self.warp_internal_network(),
+                self.underlay_monitor().network_quality_telemetry(),
+                (
+                    network.ipv4.unwrap_or(Ipv4Addr::UNSPECIFIED),
+                    network.ipv6.unwrap_or(Ipv6Addr::UNSPECIFIED),
+                ),
+                protector,
+                policy,
+                status,
+                &cancellation,
+                deadline.unwrap_or_else(|| Instant::now() + Duration::from_secs(180)),
+                continuous,
+            )
+            .await?;
+            if cancellation.is_cancelled() {
+                frontend.shutdown().await;
+                return Err(TransportError::TunnelClosed);
+            }
+            let driver = frontend
+                .client
+                .proxy
+                .clone()
+                .ok_or(TransportError::VpnGate(GateFailure::Configuration))?;
+            driver.status.send_modify(|s| {
+                s.network = Some(network.clone());
+                s.dns_unavailable = network.dns_servers.is_empty();
+            });
+            self.gate = Some(Box::new(GateRuntime {
+                frontend: GateFrontend::Stream(Box::new(frontend)),
+                driver: ExitDriver::Proxy(driver),
+                network,
+                server,
+            }));
+            self.final_blocked = false;
+            return Ok(());
+        }
+        let connection_deadline =
+            deadline.unwrap_or_else(|| Instant::now() + Duration::from_secs(180));
+        #[cfg(feature = "wireguard")]
+        let mut prepared = prepared;
+        #[cfg(feature = "wireguard")]
+        let mut proton_attempt = 0;
+        #[cfg(feature = "wireguard")]
+        let saved_proton = prepared.clone();
+        let (mut driver, tunnel, mut network) = loop {
+            #[cfg(feature = "wireguard")]
+            let lease = if proton_source {
+                prepared = saved_proton.clone();
+                let refresh_cancel = cancellation.child_token();
+                let refresh = crate::proton_vpn::renew::prepare(
+                    &mut prepared,
+                    self.warp_internal_network(),
+                    &refresh_cancel,
+                );
+                tokio::pin!(refresh);
+                let (_, lease) = tokio::select! {
+                    biased;
+                    _ = cancellation.cancelled() => {
+                        refresh_cancel.cancel(); let _ = refresh.await;
+                        return Err(TransportError::TunnelClosed);
+                    }
+                    _ = tokio::time::sleep_until(connection_deadline) => {
+                        refresh_cancel.cancel(); let _ = refresh.await;
+                        return Err(TransportError::VpnGate(GateFailure::Proton(usque_core::proton_vpn::ConnectionFailure::new(usque_core::proton_vpn::FailureKind::Transport))));
+                    }
+                    result = &mut refresh => result.map_err(TransportError::VpnGate)?,
+                };
+                Some(lease)
+            } else {
+                None
+            };
+            #[cfg(feature = "wireguard")]
+            let result = if let Some(lease) = lease {
+                crate::vpngate::GateDriver::start_proton(
+                    &prepared,
+                    self.warp_internal_network(),
+                    self.underlay_monitor().network_quality_telemetry(),
+                    status.clone(),
+                    &cancellation,
+                    connection_deadline,
+                    lease,
+                )
+                .await
+            } else {
+                crate::vpngate::GateDriver::start(
+                    &prepared,
+                    self.warp_internal_network(),
+                    self.underlay_monitor().network_quality_telemetry(),
+                    status.clone(),
+                    &cancellation,
+                    connection_deadline,
+                )
+                .await
+            };
+            #[cfg(not(feature = "wireguard"))]
+            let result = crate::vpngate::GateDriver::start(
+                &prepared,
+                self.warp_internal_network(),
+                self.underlay_monitor().network_quality_telemetry(),
+                status.clone(),
+                &cancellation,
+                connection_deadline,
+            )
+            .await;
+            #[cfg(feature = "wireguard")]
+            if proton_source
+                && proton_attempt == 0
+                && matches!(
+                    result,
+                    Err(TransportError::VpnGate(GateFailure::Proton(
+                        usque_core::proton_vpn::ConnectionFailure {
+                            kind: usque_core::proton_vpn::FailureKind::Reconnect,
+                            ..
+                        }
+                    )))
+                )
+            {
+                // start_proton awaits both native and credential workers before
+                // returning. The retry uses the new atomic encrypted tunnel key
+                // and the same absolute deadline, never an overlapping session.
+                proton_attempt += 1;
+                continue;
+            }
+            break result?;
+        };
+        network.mtu = final_mtu(profile, network.mtu);
+        filter_final_dns(
+            &mut network,
+            &profile.dns_servers,
+            prepared.custom.as_deref(),
+        );
+        if let Some(status) = &status {
+            status.send_modify(|s| {
+                s.dns_unavailable = network.dns_servers.is_empty();
+                s.network = Some(network.clone());
+            });
+        }
+        let effective = final_profile(profile, &network);
+        let mut startup_profile = effective.clone();
+        if self.prebound_frontends.is_some() {
+            startup_profile.frontends.socks5 = false;
+            startup_profile.frontends.http = false;
+            startup_profile.proxy.system_proxy = false;
+        }
+        let mut frontend = match MasqueRuntime::start_over_bound_tunnel(
+            &startup_profile,
+            tunnel,
+            (
+                network.ipv4.unwrap_or(Ipv4Addr::UNSPECIFIED),
+                network.ipv6.unwrap_or(Ipv6Addr::UNSPECIFIED),
+            ),
+            protector,
+            policy,
+            None,
+        )
+        .await
+        {
+            Ok(frontend) => frontend,
+            Err(error) => {
+                driver.shutdown().await;
+                return Err(error);
+            }
+        };
+        if cancellation.is_cancelled() {
+            frontend.shutdown().await;
+            driver.shutdown().await;
+            return Err(TransportError::TunnelClosed);
+        }
+        if let Some(pending) = self.prebound_frontends.take() {
+            pending.attach(&mut frontend, &effective);
+        }
+        self.gate = Some(Box::new(GateRuntime {
+            frontend: GateFrontend::Packet(Box::new(frontend)),
+            driver: ExitDriver::Vpn(driver),
+            network,
+            server,
+        }));
+        self.final_blocked = false;
+        Ok(())
+    }
+    /// Close all old final flows before dialing the explicitly selected node.
+    /// On failure the owner stops the whole chain. The closed Gate slot keeps
+    /// accessors from falling through to WARP during that cleanup.
+    pub async fn replace_gate(
+        &mut self,
+        profile: &Profile,
+        selected: Option<(ServerSummary, PreparedProfile)>,
+        policy: Arc<GeoDirectPolicy>,
+        status: watch::Sender<GateStatus>,
+        cancellation: &CancellationToken,
+    ) -> Result<(), TransportError> {
+        self.replace_gate_before(
+            profile,
+            selected,
+            policy,
+            status,
+            cancellation,
+            Instant::now() + usque_core::endpoint_connection_budget(profile),
+        )
+        .await
+    }
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "a replacement carries the same absolute deadline through platform preparation and admission"
+    )]
+    pub async fn replace_gate_before(
+        &mut self,
+        profile: &Profile,
+        selected: Option<(ServerSummary, PreparedProfile)>,
+        policy: Arc<GeoDirectPolicy>,
+        status: watch::Sender<GateStatus>,
+        cancellation: &CancellationToken,
+        deadline: Instant,
+    ) -> Result<(), TransportError> {
+        if self.stopped {
+            return Err(TransportError::TunnelClosed);
+        }
+        self.activation_deadline = Some(deadline);
+        self.quiesce_final();
+        let protector = match &self.inner {
+            RuntimeInner::ConnectIp(runtime) => runtime.diagnostic_dns_context().0,
+            RuntimeInner::L4(runtime) => runtime.diagnostic_dns_context().0,
+        };
+        if let Some(gate) = &mut self.gate {
+            gate.frontend.shutdown().await;
+            if !gate.driver.shutdown().await {
+                return Err(TransportError::VpnGate(GateFailure::Cleanup));
+            }
+        }
+        match &mut self.inner {
+            RuntimeInner::ConnectIp(runtime) => runtime.suspend_frontends().await,
+            RuntimeInner::L4(runtime) => runtime.suspend_frontends().await,
+        }
+        self.transition_status = GateStatus {
+            stage: usque_core::vpngate::GateStage::ConnectingServer,
+            current_server: selected.as_ref().map(|(server, _)| server.clone()),
+            current_profile: selected
+                .as_ref()
+                .and_then(|(_, prepared)| prepared.summary.clone()),
+            ..Default::default()
+        };
+        status.send_replace(self.transition_status.clone());
+        let result = if profile.chain_enabled() {
+            match selected {
+                Some(selected) => {
+                    Box::pin(self.install_gate(
+                        profile,
+                        protector,
+                        policy,
+                        VpnGateStart {
+                            continuous: false,
+                            selected: Some(selected),
+                            status: Some(status.clone()),
+                            cancellation: cancellation.clone(),
+                            deadline: self.activation_deadline,
+                        },
+                    ))
+                    .await
+                }
+                None => Err(TransportError::VpnGate(GateFailure::Configuration)),
+            }
+        } else {
+            self.gate = None;
+            self.pending_frontends = Some(profile.clone());
+            match &mut self.inner {
+                RuntimeInner::L4(runtime) => runtime.prepare_tun(profile).await,
+                RuntimeInner::ConnectIp(_) => Ok(()),
+            }
+        };
+        let result = result.map_err(|error| self.preserve_underlay_error(error));
+        if let Err(error) = &result {
+            status.send_modify(|s| {
+                s.stage = usque_core::vpngate::GateStage::Error;
+                s.network = None;
+                s.failure = Some(match error {
+                    TransportError::VpnGate(reason) => *reason,
+                    _ => GateFailure::Transport,
+                });
+            });
+            self.transition_status = status.borrow().clone();
+        }
+        result
+    }
+    /// Revokes all final flows synchronously without cancelling the WARP session.
+    /// The closed Gate slot deliberately remains installed.
+    pub fn quiesce_final(&mut self) {
+        self.final_blocked = true;
+        self.pending_frontends = None;
+        if let Some(gate) = &mut self.gate {
+            gate.driver.cancel();
+            gate.frontend.cancel_immediately();
+        } else {
+            match &mut self.inner {
+                RuntimeInner::ConnectIp(runtime) => runtime.quiesce_frontends(),
+                RuntimeInner::L4(runtime) => runtime.quiesce_frontends(),
+            }
+        }
+    }
+    pub async fn fail_gate(&mut self, reason: GateFailure) {
+        self.quiesce_final();
+        // A terminal Gate failure ends the entire chain, including WARP.
+        // Cancel its producers before waiting for the native worker to exit.
+        self.cancel_immediately();
+        self.transition_status.stage = usque_core::vpngate::GateStage::Error;
+        self.transition_status.failure = Some(reason);
+        self.transition_status.network = None;
+        if let Some(gate) = &mut self.gate {
+            gate.frontend.shutdown().await;
+            gate.driver.shutdown().await;
+            gate.driver.fail(reason);
+        }
+    }
+    /// Called after platform address/DNS/route application and packet attach.
+    /// Until then local proxy requests and outbound final packets are blocked.
+    pub async fn activate_final(&mut self) -> Result<(), TransportError> {
+        if self
+            .activation_deadline
+            .is_some_and(|deadline| Instant::now() >= deadline)
+        {
+            self.fail_gate(GateFailure::Transport).await;
+            return Err(TransportError::VpnGate(GateFailure::Transport));
+        }
+        if self.final_blocked && self.pending_frontends.is_none() {
+            return Err(TransportError::VpnGate(
+                self.transition_status
+                    .failure
+                    .unwrap_or(GateFailure::Transport),
+            ));
+        }
+        if let Some(profile) = self.pending_frontends.take() {
+            let result = async {
+                // Returning from a chain reuses WARP's original policy owner.
+                // The removed exit may have received independent hot updates.
+                // Publish the confirmed rules before reopening any frontend;
+                // public hot updates still reject this blocked handoff state.
+                let prepared = self.prepare_routing_policy(&profile)?;
+                self.publish_routing_policy(prepared)?;
+                self.update_ads_enabled(profile.routing.ads_enabled);
+                self.update_traffic_policy(profile.disable_quic);
+                match &mut self.inner {
+                    RuntimeInner::ConnectIp(runtime) => {
+                        runtime.reconfigure_frontends(&profile).await
+                    }
+                    RuntimeInner::L4(runtime) => runtime.reconfigure_frontends(&profile).await,
+                }
+            }
+            .await;
+            if let Err(error) = result {
+                self.fail_gate(GateFailure::Transport).await;
+                return Err(error);
+            }
+            self.final_blocked = false;
+            self.transition_status = GateStatus::default();
+        }
+        if let Some(gate) = &mut self.gate {
+            let mut status = gate.driver.status();
+            gate.driver.admit();
+            if matches!(&gate.driver, ExitDriver::Proxy(d) if !d.verified.load(std::sync::atomic::Ordering::Acquire))
+            {
+                self.activation_deadline = None;
+                return Ok(());
+            }
+            loop {
+                match status.borrow().stage {
+                    usque_core::vpngate::GateStage::Connected => {
+                        self.activation_deadline = None;
+                        return Ok(());
+                    }
+                    usque_core::vpngate::GateStage::Error => {
+                        return Err(TransportError::VpnGate(
+                            status.borrow().failure.unwrap_or(GateFailure::Transport),
+                        ));
+                    }
+                    _ => {}
+                }
+                status
+                    .changed()
+                    .await
+                    .map_err(|_| TransportError::VpnGate(GateFailure::Transport))?;
+            }
+        }
+        self.activation_deadline = None;
+        Ok(())
+    }
+    pub fn network_parameters(&self) -> FinalNetworkParameters {
+        self.gate
+            .as_ref()
+            .map_or_else(|| self.warp_network.clone(), |gate| gate.network.clone())
+    }
+    pub fn gate_status(&self) -> GateStatus {
+        let mut status = if self.final_blocked {
+            self.transition_status.clone()
+        } else {
+            self.gate.as_ref().map_or_else(GateStatus::default, |gate| {
+                let mut status = gate.driver.status().borrow().clone();
+                status.current_server = Some(gate.server.clone());
+                if matches!(
+                    status.stage,
+                    usque_core::vpngate::GateStage::Connected
+                        | usque_core::vpngate::GateStage::ConfiguringNetwork
+                ) {
+                    status.network = Some(gate.network.clone());
+                }
+                status
+            })
+        };
+        if status.stage != usque_core::vpngate::GateStage::Disabled {
+            status.warp_stage = Some(
+                match self.underlay_monitor().health() {
+                    _ if self.stopped => "disconnected",
+                    RuntimeHealth::Connected { .. } => "connected",
+                    RuntimeHealth::Connecting { .. } => "connecting",
+                    RuntimeHealth::Reconnecting { .. } => "reconnecting",
+                    RuntimeHealth::Failed { .. } => "error",
+                }
+                .to_owned(),
+            );
+        }
+        status
+    }
+    pub fn internal_network(&self) -> crate::InternalNetwork {
+        if self.final_blocked {
+            return self.warp_internal_network().blocked();
+        }
+        self.gate.as_ref().map_or_else(
+            || self.warp_internal_network(),
+            |gate| gate.frontend.internal_network(),
+        )
+    }
+    pub fn warp_internal_network(&self) -> crate::InternalNetwork {
+        match &self.inner {
+            RuntimeInner::ConnectIp(r) => r.internal_network(),
+            RuntimeInner::L4(r) => r.internal_network(),
+        }
+    }
+    pub fn underlay_monitor(&self) -> ManagedTunnelMonitor {
+        match &self.inner {
+            RuntimeInner::ConnectIp(r) => r.monitor(),
+            RuntimeInner::L4(r) => r.monitor.clone(),
+        }
+    }
+    pub fn request_recovery(&self) {
+        self.underlay_monitor().request_recovery();
+    }
+    pub fn mode(&self) -> DataPlaneMode {
+        match &self.inner {
+            RuntimeInner::ConnectIp(_) => DataPlaneMode::ConnectIp,
+            RuntimeInner::L4(_) => DataPlaneMode::L4Proxy,
+        }
+    }
+    pub fn l4_snapshot(&self) -> Option<L4Snapshot> {
+        match &self.inner {
+            RuntimeInner::ConnectIp(_) => None,
+            RuntimeInner::L4(runtime) => Some(runtime.client.snapshot()),
+        }
+    }
+    pub fn assigned_ipv4(&self) -> Ipv4Addr {
+        if let Some(gate) = &self.gate {
+            return gate.network.ipv4.unwrap_or(Ipv4Addr::UNSPECIFIED);
+        }
+        match &self.inner {
+            RuntimeInner::ConnectIp(r) => r.assigned_ipv4(),
+            RuntimeInner::L4(r) => r.assigned_ipv4,
+        }
+    }
+    pub fn assigned_ipv6(&self) -> Ipv6Addr {
+        if let Some(gate) = &self.gate {
+            return gate.network.ipv6.unwrap_or(Ipv6Addr::UNSPECIFIED);
+        }
+        match &self.inner {
+            RuntimeInner::ConnectIp(r) => r.assigned_ipv6(),
+            RuntimeInner::L4(r) => r.assigned_ipv6,
+        }
+    }
+    pub fn monitor(&self) -> ManagedTunnelMonitor {
+        if let Some(gate) = &self.gate {
+            return gate.frontend.monitor();
+        }
+        match &self.inner {
+            RuntimeInner::ConnectIp(r) => r.monitor(),
+            RuntimeInner::L4(r) => r.monitor.clone(),
+        }
+    }
+    pub fn path(&self) -> RuntimePath {
+        self.monitor().path()
+    }
+    pub fn health(&self) -> RuntimeHealth {
+        let gate = self.gate_status();
+        if gate.stage != usque_core::vpngate::GateStage::Disabled {
+            let error = TransportError::VpnGate(
+                gate.failure
+                    .filter(|_| gate.stage == usque_core::vpngate::GateStage::Error)
+                    .unwrap_or(GateFailure::Transport),
+            );
+            let reported = error.failure(None, None);
+            let failure = retain_underlay_terminal_failure(
+                reported.clone(),
+                self.underlay_monitor().health(),
+            );
+            // The underlay can fail before the final driver's watch callback
+            // publishes its secondary error. Do not report that chain healthy.
+            if gate.stage == usque_core::vpngate::GateStage::Error || failure != reported {
+                let current = self.monitor().health();
+                return RuntimeHealth::Failed {
+                    last_path: current.path(),
+                    reconnect_count: current.reconnect_count(),
+                    message: if failure == reported {
+                        error.to_string()
+                    } else {
+                        failure.code.to_string()
+                    },
+                    failure,
+                };
+            }
+        }
+        if self.final_blocked {
+            let path = self.underlay_monitor().health().path();
+            let error = TransportError::VpnGate(GateFailure::Transport);
+            return RuntimeHealth::Reconnecting {
+                last_path: path,
+                attempt: 0,
+                reconnect_count: 0,
+                reason: "Final network configuration pending".into(),
+                failure: error.failure(None, None),
+            };
+        }
+        self.monitor().health()
+    }
+    /// Resolves a packet or platform-handoff failure before the next health
+    /// sample. Closed final queues can be a consequence of a chain failure,
+    /// rather than evidence that its authentication or protection succeeded.
+    pub fn transport_failure(&self, error: &TransportError) -> TransportFailure {
+        let path = self.path();
+        let operation = error.failure(Some(path.transport), Some(path.endpoint_family));
+        let gate = self.gate_status();
+        if gate.stage == usque_core::vpngate::GateStage::Disabled || terminal_failure(&operation) {
+            return operation;
+        }
+        let failure = if gate.stage == usque_core::vpngate::GateStage::Error {
+            TransportError::VpnGate(gate.failure.unwrap_or(GateFailure::Transport))
+                .failure(Some(path.transport), Some(path.endpoint_family))
+        } else {
+            operation
+        };
+        retain_underlay_terminal_failure(failure, self.underlay_monitor().health())
+    }
+    fn preserve_underlay_error(&self, error: TransportError) -> TransportError {
+        let failure = error.failure(None, None);
+        let retained =
+            retain_underlay_terminal_failure(failure.clone(), self.underlay_monitor().health());
+        if retained == failure {
+            error
+        } else {
+            TransportError::UnderlayFailure(Box::new(retained))
+        }
+    }
+    pub fn statistics(&self) -> TrafficSnapshot {
+        self.monitor().statistics()
+    }
+    pub fn connection_timeline(&self) -> ConnectionTimelineSnapshot {
+        let mut timeline = self.underlay_monitor().connection_timeline();
+        if let Some(gate) = &self.gate {
+            let metrics = gate.frontend.monitor().connection_timeline().metrics;
+            timeline.metrics.waiting_requests = timeline
+                .metrics
+                .waiting_requests
+                .saturating_add(metrics.waiting_requests);
+            timeline.metrics.peak_waiting_requests = timeline
+                .metrics
+                .peak_waiting_requests
+                .max(metrics.peak_waiting_requests)
+                .max(timeline.metrics.waiting_requests);
+        }
+        timeline
+    }
+    pub fn network_quality(&self) -> NetworkQualitySnapshot {
+        self.monitor().network_quality()
+    }
+    pub fn subscribe_network_quality(&self) -> watch::Receiver<NetworkQualitySnapshot> {
+        self.monitor().subscribe_network_quality()
+    }
+    pub fn diagnostic_dns_context(&self) -> (Arc<dyn SocketProtector>, CancellationToken) {
+        if let Some(gate) = &self.gate {
+            return gate.frontend.diagnostic_dns_context();
+        }
+        match &self.inner {
+            RuntimeInner::ConnectIp(r) => r.diagnostic_dns_context(),
+            RuntimeInner::L4(r) => r.diagnostic_dns_context(),
+        }
+    }
+    pub fn performance(&self) -> ProxyPerformanceSnapshot {
+        if let Some(gate) = &self.gate {
+            return gate.frontend.performance();
+        }
+        match &self.inner {
+            RuntimeInner::ConnectIp(r) => r.performance(),
+            RuntimeInner::L4(r) => r.performance(),
+        }
+    }
+    pub fn failure(&self) -> Option<String> {
+        if let Some(gate) = &self.gate {
+            return gate.frontend.failure();
+        }
+        match &self.inner {
+            RuntimeInner::ConnectIp(r) => r.failure(),
+            RuntimeInner::L4(r) => r.failure(),
+        }
+    }
+    pub fn listeners(&self) -> &[SocketAddr] {
+        if self.final_blocked || self.gate_status().stage == usque_core::vpngate::GateStage::Error {
+            return &[];
+        }
+        if let Some(gate) = &self.gate {
+            return gate.frontend.listeners();
+        }
+        match &self.inner {
+            RuntimeInner::ConnectIp(r) => r.listeners(),
+            RuntimeInner::L4(r) => r.listeners(),
+        }
+    }
+    pub fn socks5_listeners(&self) -> &[SocketAddr] {
+        if self.final_blocked || self.gate_status().stage == usque_core::vpngate::GateStage::Error {
+            return &[];
+        }
+        if let Some(gate) = &self.gate {
+            return gate.frontend.socks5_listeners();
+        }
+        match &self.inner {
+            RuntimeInner::ConnectIp(r) => r.socks5_listeners(),
+            RuntimeInner::L4(r) => r.socks5_listeners(),
+        }
+    }
+    pub fn http_listeners(&self) -> &[SocketAddr] {
+        if self.final_blocked || self.gate_status().stage == usque_core::vpngate::GateStage::Error {
+            return &[];
+        }
+        if let Some(gate) = &self.gate {
+            return gate.frontend.http_listeners();
+        }
+        match &self.inner {
+            RuntimeInner::ConnectIp(r) => r.http_listeners(),
+            RuntimeInner::L4(r) => r.http_listeners(),
+        }
+    }
+    pub async fn reconfigure_frontends(&mut self, profile: &Profile) -> Result<(), TransportError> {
+        if let Some(pending) = &mut self.pending_frontends {
+            if profile.data_plane != pending.data_plane
+                || profile.vpn_gate != pending.vpn_gate
+                || profile.chain_exit != pending.chain_exit
+            {
+                return Err(TransportError::VpnGate(GateFailure::Configuration));
+            }
+            // Android reconfigures frontends between attaching the replacement
+            // TUN and activating it. Keep those settings pending while leaving
+            // final admission closed; activate_final applies them after handoff.
+            *pending = profile.clone();
+            return Ok(());
+        }
+        if self.final_blocked {
+            return Err(TransportError::VpnGate(
+                self.transition_status
+                    .failure
+                    .unwrap_or(GateFailure::Transport),
+            ));
+        }
+        if let Some(gate) = &mut self.gate {
+            return gate
+                .frontend
+                .reconfigure_frontends(&final_profile(profile, &gate.network))
+                .await;
+        }
+        if profile.data_plane != self.mode() {
+            return Err(TransportError::UnsupportedOperatingMode);
+        }
+        match &mut self.inner {
+            RuntimeInner::ConnectIp(r) => r.reconfigure_frontends(profile).await,
+            RuntimeInner::L4(r) => r.reconfigure_frontends(profile).await,
+        }
+    }
+    pub fn attach_tun(&mut self) -> Result<TunPacketIo, TransportError> {
+        if self.final_blocked && self.pending_frontends.is_none() {
+            return Err(TransportError::VpnGate(
+                self.transition_status
+                    .failure
+                    .unwrap_or(GateFailure::Transport),
+            ));
+        }
+        if let Some(gate) = &mut self.gate {
+            return Ok(TunPacketIo {
+                inner: gate.frontend.attach_tun()?,
+            });
+        }
+        let inner = match &mut self.inner {
+            RuntimeInner::ConnectIp(r) => TunIoInner::ConnectIp(r.attach_tun()?),
+            RuntimeInner::L4(r) => TunIoInner::L4(
+                r.bridge
+                    .as_mut()
+                    .ok_or(TransportError::UnsupportedOperatingMode)?
+                    .attach()?,
+            ),
+        };
+        Ok(TunPacketIo { inner })
+    }
+    pub fn detach_tun(&mut self) {
+        if let Some(gate) = &mut self.gate {
+            gate.frontend.detach_tun();
+            return;
+        }
+        match &mut self.inner {
+            RuntimeInner::ConnectIp(r) => r.detach_tun(),
+            RuntimeInner::L4(r) => {
+                if let Some(b) = &r.bridge {
+                    b.cancel();
+                }
+            }
+        }
+    }
+    pub async fn send_packet(&self, packet: &[u8]) -> Result<(), TransportError> {
+        self.send_owned_packet(Bytes::copy_from_slice(packet)).await
+    }
+    pub async fn send_owned_packet(&self, packet: Bytes) -> Result<(), TransportError> {
+        if self.final_blocked {
+            return Err(TransportError::TunnelClosed);
+        }
+        if let Some(gate) = &self.gate {
+            return gate.frontend.send_owned_packet(packet).await;
+        }
+        crate::h2::validate_ip_packet(&packet)?;
+        match &self.inner {
+            RuntimeInner::ConnectIp(r) => r.send_owned_packet(packet).await,
+            RuntimeInner::L4(r) => r
+                .bridge
+                .as_ref()
+                .ok_or(TransportError::TunnelClosed)?
+                .outgoing
+                .send(packet)
+                .await
+                .map_err(|_| TransportError::TunnelClosed),
+        }
+    }
+    pub fn cancel_immediately(&mut self) {
+        if !self.stopped {
+            self.transition_status = self.gate_status();
+        }
+        self.final_blocked = true;
+        self.pending_frontends = None;
+        self.prebound_frontends = None;
+        self.stopped = true;
+        if let Some(gate) = &mut self.gate {
+            gate.driver.cancel();
+            gate.frontend.cancel_immediately();
+        }
+        match &mut self.inner {
+            RuntimeInner::ConnectIp(r) => r.cancel_immediately(),
+            RuntimeInner::L4(r) => r.cancel_immediately(),
+        }
+    }
+    pub async fn shutdown(&mut self) {
+        self.cancel_immediately();
+        if let Some(mut gate) = self.gate.take() {
+            gate.driver.cancel();
+            gate.frontend.shutdown().await;
+            gate.driver.shutdown().await;
+        }
+        match &mut self.inner {
+            RuntimeInner::ConnectIp(r) => r.shutdown().await,
+            RuntimeInner::L4(r) => r.shutdown().await,
+        }
+    }
+}
+
+fn validate_routing_resources(
+    routing: &crate::geo_direct::PreparedRoutingUpdate,
+    tunnel: bool,
+    protector: &dyn SocketProtector,
+) -> Result<(), TransportError> {
+    if tunnel && routing.has_direct_routes() && !protector.tun_direct_available() {
+        return Err(TransportError::Dns(
+            "platform cannot safely bypass the TUN for custom routes".into(),
+        ));
+    }
+    if tunnel
+        && routing.needs_direct_dns()
+        && protector.direct_dns_resolver().is_none()
+        && protector.physical_dns_servers().is_empty()
+    {
+        return Err(TransportError::Dns(
+            "physical DNS unavailable for configured direct routes".into(),
+        ));
+    }
+    Ok(())
+}
+
+fn terminal_failure(failure: &TransportFailure) -> bool {
+    !failure.retryable || failure.action() == usque_core::FailureAction::Stop
+}
+
+fn retain_underlay_terminal_failure(
+    failure: TransportFailure,
+    underlay: RuntimeHealth,
+) -> TransportFailure {
+    // Explicit final-exit authentication, certificate, configuration and
+    // cleanup errors keep their own cause. Only a secondary transport failure
+    // can expose the terminal WARP failure that triggered it.
+    if !terminal_failure(&failure)
+        && let RuntimeHealth::Failed {
+            failure: original, ..
+        } = underlay
+        && terminal_failure(&original)
+    {
+        return original;
+    }
+    failure
+}
+
+fn filter_final_dns(
+    network: &mut FinalNetworkParameters,
+    fallback: &[IpAddr],
+    custom: Option<&usque_core::chain_exit::ValidatedProfile>,
+) {
+    use usque_core::chain_exit::ValidatedProfile;
+    let configured = match custom {
+        Some(ValidatedProfile::WireGuard(wg)) => !wg.dns_servers.is_empty(),
+        _ => !network.dns_servers.is_empty(),
+    };
+    if !configured {
+        network.dns_servers = fallback.to_vec();
+    }
+    let ipv4 = network.ipv4.is_some();
+    let ipv6 = network.ipv6.is_some();
+    network.dns_servers.retain(|ip| {
+        (if ip.is_ipv4() { ipv4 } else { ipv6 })
+            && !ip.is_unspecified()
+            && !ip.is_loopback()
+            && !ip.is_multicast()
+            && !matches!(ip, IpAddr::V4(address) if address.is_broadcast())
+            && match custom {
+                Some(ValidatedProfile::WireGuard(wg)) => wg.allows(*ip),
+                _ => true,
+            }
+    });
+    let mut seen = std::collections::HashSet::new();
+    network.dns_servers.retain(|ip| seen.insert(*ip));
+}
+
+fn final_mtu(profile: &Profile, negotiated: u16) -> u16 {
+    if profile
+        .custom_chain()
+        .is_some_and(|c| c.source.is_wireguard())
+    {
+        // The imported WireGuard MTU describes the inner interface, separately
+        // from the WARP MTU. Its parser has already enforced 1280..=9000.
+        negotiated
+    } else {
+        profile.mtu.min(negotiated)
+    }
+}
+fn final_profile(profile: &Profile, network: &FinalNetworkParameters) -> Profile {
+    let mut final_profile = profile.clone();
+    final_profile.warp_dns = usque_core::WarpDnsSettings::default();
+    if !profile.custom_chain().is_some_and(|c| c.source.is_proxy()) {
+        final_profile.data_plane = DataPlaneMode::ConnectIp;
+    }
+    final_profile.mtu = final_mtu(profile, network.mtu);
+    if profile.dns_mode == usque_core::DnsMode::Tunnel || profile.custom_chain().is_some() {
+        final_profile.dns_servers = network.dns_servers.clone();
+    }
+    if !profile.custom_chain().is_some_and(|c| c.source.is_proxy())
+        && (profile.custom_chain().is_some()
+            || final_profile.proxy.dns_mode == usque_core::ProxyDnsMode::EdgeResolved)
+    {
+        final_profile.proxy.dns_mode = usque_core::ProxyDnsMode::Remote;
+    }
+    final_profile
+}
+
+pub struct TunPacketIo {
+    inner: TunIoInner,
+}
+enum TunIoInner {
+    ConnectIp(MasqueTunIo),
+    L4(L4TunIo),
+}
+impl TunPacketIo {
+    /// Retains a disjoint mutable slab view through CONNECT-IP header edits.
+    /// L4 continues to receive its existing immutable packet representation.
+    pub fn start_send_mut_packet(
+        &self,
+        packet: BytesMut,
+    ) -> impl std::future::Future<Output = Result<(), TransportError>> + Send + use<> {
+        enum BackendSend<C, L> {
+            ConnectIp(C),
+            L4(L),
+        }
+        let send = match &self.inner {
+            TunIoInner::ConnectIp(io) => BackendSend::ConnectIp(io.start_send_mut_packet(packet)),
+            TunIoInner::L4(io) => BackendSend::L4(io.start_send_owned_packet(packet.freeze())),
+        };
+        async move {
+            match send {
+                BackendSend::ConnectIp(send) => send.await,
+                BackendSend::L4(send) => send.await,
+            }
+        }
+    }
+    /// Present only for a data plane that supports stream performance sampling.
+    pub fn write_observer(&self) -> Option<crate::TunWriteObserver> {
+        match &self.inner {
+            TunIoInner::ConnectIp(_) => None,
+            TunIoInner::L4(io) => Some(io.write_observer()),
+        }
+    }
+    /// Starts a cancellation-safe, owned enqueue without borrowing the receive
+    /// half. At most one pending send is retained by each platform packet pump.
+    pub fn start_send_owned_packet(
+        &self,
+        packet: Bytes,
+    ) -> impl std::future::Future<Output = Result<(), TransportError>> + Send + use<> {
+        enum BackendSend<C, L> {
+            ConnectIp(C),
+            L4(L),
+        }
+        let send = match &self.inner {
+            TunIoInner::ConnectIp(io) => BackendSend::ConnectIp(io.start_send_owned_packet(packet)),
+            TunIoInner::L4(io) => BackendSend::L4(io.start_send_owned_packet(packet)),
+        };
+        async move {
+            match send {
+                BackendSend::ConnectIp(send) => send.await,
+                BackendSend::L4(send) => send.await,
+            }
+        }
+    }
+
+    pub async fn send_packet(&self, packet: &[u8]) -> Result<(), TransportError> {
+        self.send_owned_packet(Bytes::copy_from_slice(packet)).await
+    }
+    pub async fn send_owned_packet(&self, packet: Bytes) -> Result<(), TransportError> {
+        match &self.inner {
+            TunIoInner::ConnectIp(io) => io.send_owned_packet(packet).await,
+            TunIoInner::L4(io) => io.send_owned_packet(packet).await,
+        }
+    }
+    pub async fn receive_packet(&mut self) -> Result<Bytes, TransportError> {
+        match &mut self.inner {
+            TunIoInner::ConnectIp(io) => io.receive_packet().await,
+            TunIoInner::L4(io) => io.receive_packet().await,
+        }
+    }
+    pub fn try_receive_packet(&mut self) -> Result<Option<Bytes>, TransportError> {
+        match &mut self.inner {
+            TunIoInner::ConnectIp(io) => io.try_receive_packet(),
+            TunIoInner::L4(io) => io.try_receive_packet(),
+        }
+    }
+    pub fn record_platform_packet_buffer_allocation(&self) {
+        if let TunIoInner::ConnectIp(io) = &self.inner {
+            io.record_platform_packet_buffer_allocation();
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::netstack::{ExternalPacketChannels, ManagedTunnelRuntime};
+    use usque_core::vpngate::GateStage;
+
+    #[test]
+    fn final_dns_filters_each_candidate_without_replacing_explicit_unreachable_dns() {
+        use usque_core::chain_exit::{ChainSource, ImportSecrets, ValidatedProfile};
+        let text = "[Interface]\nPrivateKey = AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=\nAddress = 10.8.0.2/32\nDNS = 1.1.1.1, 10.8.0.1\n[Peer]\nPublicKey = AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=\nEndpoint = vpn.example:51820\nAllowedIPs = 10.8.0.0/24\n";
+        let parsed = ValidatedProfile::parse(
+            ChainSource::WireguardCustom,
+            &ImportSecrets::new(text.into()),
+        )
+        .unwrap();
+        let mut network = FinalNetworkParameters {
+            ipv4: Some("10.8.0.2".parse().unwrap()),
+            ipv6: None,
+            dns_servers: vec!["1.1.1.1".parse().unwrap(), "10.8.0.1".parse().unwrap()],
+            mtu: 1280,
+        };
+        filter_final_dns(&mut network, &["10.8.0.3".parse().unwrap()], Some(&parsed));
+        assert_eq!(
+            network.dns_servers,
+            vec!["10.8.0.1".parse::<IpAddr>().unwrap()]
+        );
+        network.dns_servers = vec!["1.1.1.1".parse().unwrap()];
+        filter_final_dns(&mut network, &["10.8.0.3".parse().unwrap()], Some(&parsed));
+        assert!(network.dns_servers.is_empty());
+        let no_dns = ValidatedProfile::parse(
+            ChainSource::WireguardCustom,
+            &ImportSecrets::new(text.replace("DNS = 1.1.1.1, 10.8.0.1\n", "")),
+        )
+        .unwrap();
+        filter_final_dns(
+            &mut network,
+            &["1.1.1.1".parse().unwrap(), "10.8.0.3".parse().unwrap()],
+            Some(&no_dns),
+        );
+        assert_eq!(
+            network.dns_servers,
+            vec!["10.8.0.3".parse::<IpAddr>().unwrap()]
+        );
+    }
+
+    #[test]
+    fn wireguard_inner_mtu_is_independent_of_the_warp_interface_mtu() {
+        let profile = Profile {
+            mtu: 1280,
+            chain_exit: Some(usque_core::chain_exit::ChainExitSettings {
+                source: usque_core::chain_exit::ChainSource::WireguardCustom,
+                endpoint_override: None,
+                proton_server_id: None,
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let network = FinalNetworkParameters {
+            ipv4: Some("10.8.0.2".parse().unwrap()),
+            ipv6: None,
+            dns_servers: vec!["10.8.0.1".parse().unwrap()],
+            mtu: 1420,
+        };
+        assert_eq!(final_profile(&profile, &network).mtu, 1420);
+        assert_eq!(final_profile(&Profile::default(), &network).mtu, 1280);
+    }
+
+    #[test]
+    fn chain_final_profile_uses_its_own_dns_and_underlay_retains_warp_encryption() {
+        let mut profile = Profile::default();
+        profile.vpn_gate.enabled = true;
+        profile.warp_dns = usque_core::WarpDnsSettings {
+            mode: usque_core::WarpDnsMode::Dot,
+            server_name: "resolver.test".into(),
+            port: 853,
+            bootstrap_ips: vec!["1.1.1.1".parse().unwrap()],
+            ..Default::default()
+        };
+        let mut underlay = profile.clone();
+        underlay.disable_chain();
+        assert!(underlay.uses_encrypted_warp_dns());
+        assert_eq!(underlay.warp_dns, profile.warp_dns);
+        let network = FinalNetworkParameters {
+            ipv4: Some("10.8.0.2".parse().unwrap()),
+            ipv6: None,
+            dns_servers: vec!["10.8.0.1".parse().unwrap()],
+            mtu: 1280,
+        };
+        let final_profile = final_profile(&profile, &network);
+        assert_eq!(
+            final_profile.warp_dns,
+            usque_core::WarpDnsSettings::default()
+        );
+        assert_eq!(final_profile.dns_servers, network.dns_servers);
+    }
+
+    fn slab_udp(slab: &mut crate::android_tun_read_slab::TunReadSlab, mtu: usize) -> BytesMut {
+        let packet = [
+            0x45, 0, 0, 28, 0, 0, 0, 0, 64, 17, 0, 0, 172, 16, 0, 2, 198, 51, 100, 1, 0xc3, 0x50,
+            1, 0xbb, 0, 8, 0, 0,
+        ];
+        slab.prepare(mtu).unwrap();
+        slab.read_buffer()[..packet.len()].copy_from_slice(&packet);
+        slab.take_packet(packet.len()).unwrap()
+    }
+
+    #[tokio::test]
+    async fn mutable_tun_api_rejects_the_old_attachment_and_preserves_external_ttl() {
+        let (mut runtime, mut channels) = memory_warp().await;
+        let mut slab = crate::android_tun_read_slab::TunReadSlab::new();
+        let old = runtime.attach_tun().unwrap();
+        let old_send = old.start_send_mut_packet(slab_udp(&mut slab, 1280));
+        runtime.detach_tun();
+        let current = runtime.attach_tun().unwrap();
+        assert!(matches!(old_send.await, Err(TransportError::TunnelClosed)));
+        let packet = slab_udp(&mut slab, 1500);
+        let pointer = packet.as_ptr() as usize;
+        current.start_send_mut_packet(packet).await.unwrap();
+        let packet = tokio::time::timeout(
+            std::time::Duration::from_secs(2),
+            channels.outgoing.as_mut().unwrap().recv(),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        assert!(matches!(
+            packet,
+            crate::outbound_packet::OutboundPacket::Mutable(_)
+        ));
+        // Same conversion used at the VPN Gate native boundary: no second
+        // forwarding mutation is introduced into the external packet path.
+        let packet = packet.freeze();
+        assert_eq!(packet.as_ptr() as usize, pointer);
+        assert_eq!(packet[8], 64);
+        assert!(channels.outgoing.as_mut().unwrap().try_recv().is_err());
+        runtime.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn mutable_tun_api_keeps_l4_delivery_mtu_and_cancellation_behavior() {
+        let (l4, mut outgoing) = L4TunIo::memory_test_io();
+        let io = TunPacketIo {
+            inner: TunIoInner::L4(l4),
+        };
+        let mut slab = crate::android_tun_read_slab::TunReadSlab::new();
+        let packet = slab_udp(&mut slab, 1280);
+        let pointer = packet.as_ptr() as usize;
+        let sibling = slab_udp(&mut slab, 1280);
+        io.start_send_mut_packet(packet).await.unwrap();
+        let delivered = outgoing.recv().await.unwrap().into_bytes();
+        assert_eq!(delivered.as_ptr() as usize, pointer);
+        assert_eq!(delivered[8], 64);
+        assert_eq!(sibling[8], 64);
+        let mut oversized = BytesMut::zeroed(1281);
+        oversized[0] = 0x45;
+        oversized[2..4].copy_from_slice(&1281_u16.to_be_bytes());
+        io.start_send_mut_packet(oversized).await.unwrap();
+        assert!(outgoing.try_recv().is_err());
+        io.start_send_mut_packet(sibling).await.unwrap();
+        let mut waiting = Box::pin(io.start_send_mut_packet(slab_udp(&mut slab, 1280)));
+        assert!(
+            std::future::poll_fn(|cx| std::task::Poll::Ready(waiting.as_mut().poll(cx)))
+                .await
+                .is_pending()
+        );
+        drop(io);
+        assert!(matches!(waiting.await, Err(TransportError::TunnelClosed)));
+        assert!(outgoing.recv().await.is_some());
+        assert!(outgoing.try_recv().is_err());
+    }
+
+    async fn memory_warp() -> (DataPlaneRuntime, ExternalPacketChannels) {
+        memory_warp_with_profile(&Profile::default()).await
+    }
+
+    #[tokio::test]
+    async fn headless_discovery_ignores_unloaded_listener_credentials() {
+        let mut saved = Profile::default();
+        saved.proxy.auth_username = Some("protected-local-proxy".into());
+        saved.proxy.system_proxy = true;
+        saved.frontends = usque_core::FrontendSettings {
+            tunnel: true,
+            socks5: true,
+            http: true,
+        };
+        saved.vpn_gate.enabled = true;
+        assert!(saved.proxy.listener_credentials().is_err());
+        let headless = DataPlaneRuntime::headless_profile(&saved);
+        assert!(!headless.chain_enabled());
+        assert!(
+            !headless.frontends.tunnel && !headless.frontends.socks5 && !headless.frontends.http
+        );
+        assert!(!headless.proxy.system_proxy);
+        let (mut runtime, _packets) = memory_warp_with_profile(&saved).await;
+        assert!(runtime.listeners().is_empty());
+        assert!(saved.proxy.auth_username.is_some() && saved.proxy.system_proxy);
+        assert!(saved.vpn_gate.enabled && saved.frontends.tunnel);
+        runtime.shutdown().await;
+    }
+
+    async fn memory_warp_with_profile(
+        profile: &Profile,
+    ) -> (DataPlaneRuntime, ExternalPacketChannels) {
+        memory_warp_with_protector(profile, crate::socket::noop_socket_protector()).await
+    }
+
+    async fn memory_warp_with_protector(
+        profile: &Profile,
+        protector: Arc<dyn SocketProtector>,
+    ) -> (DataPlaneRuntime, ExternalPacketChannels) {
+        // Memory packet queues stand in for WARP. No OS tunnel or remote
+        // connection is created, but the actual frontend shutdown runs.
+        let profile = DataPlaneRuntime::headless_profile(profile);
+        let path = RuntimePath {
+            transport: usque_core::Transport::Http3,
+            endpoint_family: usque_core::AddressFamily::Ipv4,
+            ipv4_available: true,
+            ipv6_available: true,
+        };
+        let (tunnel, channels) = ManagedTunnelRuntime::for_external_packets(
+            path,
+            crate::NetworkQualityTelemetry::default(),
+        );
+        let policy = Arc::new(GeoDirectPolicy::disabled());
+        let addresses = (
+            "172.16.0.2".parse().unwrap(),
+            "2001:db8::2".parse().unwrap(),
+        );
+        let warp = MasqueRuntime::start_over_tunnel(
+            &profile,
+            tunnel,
+            addresses,
+            protector,
+            policy.clone(),
+        )
+        .await
+        .unwrap();
+        let runtime = DataPlaneRuntime {
+            endpoint_pool: usque_core::EndpointPool::WarpPlus,
+            endpoint_preset_tier: None,
+            inner: RuntimeInner::ConnectIp(Box::new(warp)),
+            gate: None,
+            warp_network: FinalNetworkParameters {
+                ipv4: Some(addresses.0),
+                ipv6: Some(addresses.1),
+                mtu: 1500,
+                dns_servers: vec![],
+            },
+            final_blocked: false,
+            stopped: false,
+            transition_status: GateStatus {
+                stage: GateStage::ConnectingServer,
+                ..Default::default()
+            },
+            pending_frontends: None,
+            activation_deadline: None,
+            prebound_frontends: None,
+        };
+        (runtime, channels)
+    }
+
+    struct RoutingProtector {
+        generation: std::sync::atomic::AtomicU64,
+        tun: bool,
+        dns: bool,
+    }
+    impl SocketProtector for RoutingProtector {
+        fn protect(&self, _: crate::SocketHandle) -> Result<(), String> {
+            Ok(())
+        }
+        fn network_generation(&self) -> Option<u64> {
+            Some(self.generation.load(std::sync::atomic::Ordering::SeqCst))
+        }
+        fn tun_direct_available(&self) -> bool {
+            self.tun
+        }
+        fn physical_dns_servers(&self) -> Vec<SocketAddr> {
+            if self.dns {
+                vec!["127.0.0.1:53".parse().unwrap()]
+            } else {
+                vec![]
+            }
+        }
+    }
+
+    #[test]
+    fn first_and_last_direct_rule_validate_tun_and_physical_dns_resources() {
+        let policy = GeoDirectPolicy::disabled();
+        let mut profile = Profile::default();
+        profile.routing.rules.push(usque_core::RoutingRule {
+            id: uuid::Uuid::new_v4(),
+            kind: usque_core::RoutingMatch::Domain,
+            target: "direct.test".into(),
+            action: usque_core::RoutingAction::Direct,
+        });
+        let update = policy.prepare_routing_update(&profile).unwrap();
+        let mut protector = RoutingProtector {
+            generation: 7.into(),
+            tun: false,
+            dns: false,
+        };
+        assert!(validate_routing_resources(&update, true, &protector).is_err());
+        assert!(validate_routing_resources(&update, false, &protector).is_ok());
+        protector.tun = true;
+        assert!(validate_routing_resources(&update, true, &protector).is_err());
+        protector.dns = true;
+        assert!(validate_routing_resources(&update, true, &protector).is_ok());
+        policy.publish_routing_update(update).unwrap();
+        profile.routing.rules.clear();
+        let removed = policy.prepare_routing_update(&profile).unwrap();
+        protector.dns = false;
+        assert!(validate_routing_resources(&removed, true, &protector).is_ok());
+        policy.publish_routing_update(removed).unwrap();
+        assert_eq!(policy.route_host("direct.test"), crate::GeoRoute::Tunnel);
+    }
+
+    #[tokio::test]
+    async fn prepared_routes_reject_changed_physical_epoch_and_deferred_underlay() {
+        let protector = Arc::new(RoutingProtector {
+            generation: 7.into(),
+            tun: true,
+            dns: true,
+        });
+        let mut profile = DataPlaneRuntime::headless_profile(&Profile::default());
+        profile.routing.rules.push(usque_core::RoutingRule {
+            id: uuid::Uuid::new_v4(),
+            kind: usque_core::RoutingMatch::Domain,
+            target: "blocked.test".into(),
+            action: usque_core::RoutingAction::Reject,
+        });
+        let (mut runtime, _packets) = memory_warp_with_protector(&profile, protector.clone()).await;
+        let revision = runtime.ads_policy().routing_revision();
+        let prepared = runtime.prepare_routing_update(&profile).unwrap();
+        protector
+            .generation
+            .store(8, std::sync::atomic::Ordering::SeqCst);
+        assert!(runtime.publish_routing_update(prepared).is_err());
+        assert_eq!(runtime.ads_policy().routing_revision(), revision);
+        runtime.pending_frontends = Some(profile.clone());
+        assert!(runtime.prepare_routing_update(&profile).is_err());
+        assert_eq!(
+            runtime.ads_policy().route_host("blocked.test"),
+            crate::GeoRoute::Tunnel
+        );
+        runtime.pending_frontends = None;
+        let prepared = runtime.prepare_routing_update(&profile).unwrap();
+        runtime.publish_routing_update(prepared).unwrap();
+        assert_eq!(
+            runtime.ads_policy().route_host("blocked.test"),
+            crate::GeoRoute::Reject
+        );
+        runtime.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn unchanged_rules_do_not_add_physical_resource_requirements_to_hot_knobs() {
+        let protector = Arc::new(RoutingProtector {
+            generation: 7.into(),
+            tun: false,
+            dns: false,
+        });
+        let mut profile = Profile::default();
+        profile.routing.rules.push(usque_core::RoutingRule {
+            id: uuid::Uuid::new_v4(),
+            kind: usque_core::RoutingMatch::Domain,
+            target: "retained.test".into(),
+            action: usque_core::RoutingAction::Direct,
+        });
+        let (mut runtime, _packets) = memory_warp_with_protector(&profile, protector.clone()).await;
+        // Simulate an already configured policy after the physical path loses
+        // capabilities. Changing QUIC/Ads must not authorize a new direct flow.
+        let policy = runtime.ads_policy();
+        policy
+            .publish_routing_update(policy.prepare_routing_update(&profile).unwrap())
+            .unwrap();
+        let revision = policy.routing_revision();
+        profile.disable_quic = true;
+        profile.routing.ads_enabled = true;
+        let prepared = runtime.prepare_routing_update(&profile).unwrap();
+        assert!(!prepared.routing.changes_rules());
+        protector
+            .generation
+            .store(8, std::sync::atomic::Ordering::SeqCst);
+        runtime.publish_routing_update(prepared).unwrap();
+        runtime.update_traffic_policy(profile.disable_quic);
+        assert_eq!(runtime.ads_policy().routing_revision(), revision);
+        assert_eq!(
+            runtime.ads_policy().route_host("retained.test"),
+            crate::GeoRoute::Direct
+        );
+        runtime.shutdown().await;
+    }
+
+    fn failed_underlay(path: RuntimePath, failure: TransportFailure) -> RuntimeHealth {
+        RuntimeHealth::Failed {
+            last_path: path,
+            reconnect_count: 3,
+            message: failure.code.to_string(),
+            failure,
+        }
+    }
+
+    #[tokio::test]
+    async fn chain_startup_and_early_packet_exit_preserve_terminal_underlay_failures() {
+        use usque_core::{AddressFamily, Transport, TransportFailureCode, TransportStage};
+        for code in [
+            TransportFailureCode::IdentityInvalid,
+            TransportFailureCode::AuthenticationFailed,
+            TransportFailureCode::EndpointPinMismatch,
+            TransportFailureCode::ConfigurationInvalid,
+            TransportFailureCode::SocketProtectionFailed,
+        ] {
+            let (mut runtime, channels) = memory_warp().await;
+            runtime.final_blocked = true;
+            let original = TransportFailure::new(code, TransportStage::SocketProtection)
+                .on_path(Transport::Http3, AddressFamily::Ipv6)
+                .with_sanitized_detail("generation 7");
+            channels
+                .health
+                .send_replace(failed_underlay(runtime.path(), original.clone()));
+
+            // Packet queue closure may reach Android before a health tick or
+            // before the final driver has published its secondary error.
+            assert_eq!(
+                runtime.transport_failure(&TransportError::TunnelClosed),
+                original
+            );
+            let RuntimeHealth::Failed { failure, .. } = runtime.health() else {
+                panic!("a terminal underlay cannot leave the chain healthy");
+            };
+            assert_eq!(failure, original);
+            let startup =
+                runtime.preserve_underlay_error(TransportError::VpnGate(GateFailure::Transport));
+            assert!(matches!(&startup, TransportError::UnderlayFailure(_)));
+            assert_eq!(startup.failure(None, None), original);
+
+            runtime.transition_status.stage = GateStage::Error;
+            runtime.transition_status.failure = Some(GateFailure::Transport);
+            let RuntimeHealth::Failed { failure, .. } = runtime.health() else {
+                panic!("the stopped chain must remain failed");
+            };
+            assert_eq!(failure, original);
+            assert_eq!(
+                runtime.transport_failure(&TransportError::TunnelClosed),
+                original
+            );
+            runtime.shutdown().await;
+            assert_eq!(
+                runtime.transport_failure(&TransportError::TunnelClosed),
+                original
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn explicit_final_failure_keeps_priority_over_secondary_transport_errors() {
+        use usque_core::{TransportFailureCode, TransportStage};
+        let (mut runtime, channels) = memory_warp().await;
+        runtime.final_blocked = true;
+        channels.health.send_replace(failed_underlay(
+            runtime.path(),
+            TransportFailure::new(
+                TransportFailureCode::SocketProtectionFailed,
+                TransportStage::SocketProtection,
+            ),
+        ));
+        for reason in [
+            GateFailure::Authentication,
+            GateFailure::Certificate,
+            GateFailure::Configuration,
+            GateFailure::Protocol,
+            GateFailure::Cleanup,
+            GateFailure::AddressChanged,
+        ] {
+            runtime.transition_status.stage = GateStage::Error;
+            runtime.transition_status.failure = Some(reason);
+            let expected = TransportError::VpnGate(reason).failure(None, None);
+            let RuntimeHealth::Failed { failure, .. } = runtime.health() else {
+                panic!("a final failure must stay failed");
+            };
+            assert_eq!(failure, expected);
+            assert_eq!(
+                runtime
+                    .transport_failure(&TransportError::TunnelClosed)
+                    .code,
+                expected.code
+            );
+            assert_eq!(
+                runtime
+                    .preserve_underlay_error(TransportError::VpnGate(reason))
+                    .failure(None, None),
+                expected
+            );
+        }
+        assert_eq!(
+            runtime
+                .transport_failure(&TransportError::EndpointPinMismatch)
+                .code,
+            TransportFailureCode::EndpointPinMismatch
+        );
+        runtime.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn transient_underlay_loss_remains_retryable_and_plain_packet_mapping_stays_local() {
+        use usque_core::{TransportFailureCode, TransportStage};
+        let (mut runtime, channels) = memory_warp().await;
+        runtime.final_blocked = true;
+        channels.health.send_replace(failed_underlay(
+            runtime.path(),
+            TransportFailure::new(
+                TransportFailureCode::H3UdpUnreachable,
+                TransportStage::SocketConnect,
+            ),
+        ));
+        runtime.transition_status.stage = GateStage::Error;
+        runtime.transition_status.failure = Some(GateFailure::Transport);
+        let RuntimeHealth::Failed { failure, .. } = runtime.health() else {
+            panic!("the old chain still requires replacement");
+        };
+        assert_eq!(failure.code, TransportFailureCode::PacketReceiveFailed);
+        assert!(failure.retryable);
+        assert_eq!(
+            runtime
+                .transport_failure(&TransportError::TunnelClosed)
+                .code,
+            TransportFailureCode::PacketReceiveFailed
+        );
+        runtime.transition_status = GateStatus::default();
+        channels.health.send_replace(failed_underlay(
+            runtime.path(),
+            TransportFailure::new(
+                TransportFailureCode::SocketProtectionFailed,
+                TransportStage::SocketProtection,
+            ),
+        ));
+        assert_eq!(
+            runtime
+                .transport_failure(&TransportError::TunnelClosed)
+                .code,
+            TransportFailureCode::H3ConnectionClosed
+        );
+        runtime.shutdown().await;
+    }
+
+    #[cfg(feature = "wireguard")]
+    #[tokio::test]
+    async fn closed_final_gate_retains_only_the_explicit_warp_control_handle() {
+        let (mut runtime, channels) = memory_warp().await;
+        runtime.quiesce_final();
+        assert!(runtime.final_blocked);
+        assert!(runtime.send_packet(&[0x45; 20]).await.is_err());
+        assert_eq!(runtime.internal_network().control_generation(), None);
+        let warp = runtime.warp_internal_network();
+        assert!(warp.control_generation().is_some());
+        assert!(matches!(
+            warp.health_snapshot(),
+            RuntimeHealth::Connected { .. }
+        ));
+        assert!(!channels.cancellation.is_cancelled());
+        runtime.shutdown().await;
+        assert_eq!(warp.control_generation(), None);
+    }
+
+    #[tokio::test]
+    async fn returning_to_warp_publishes_confirmed_rules_before_frontends_reopen() {
+        for tun in [false, true] {
+            let (mut runtime, _packets) = memory_warp().await;
+            let old_policy = runtime.ads_policy().clone();
+            let mut profile = DataPlaneRuntime::headless_profile(&Profile::default());
+            profile.frontends.tunnel = tun;
+            profile.frontends.socks5 = true;
+            profile.proxy.socks5_listeners = vec!["127.0.0.1:0".parse().unwrap()];
+            profile.routing.rules = crate::geo_direct::routing_test_profile(&[
+                ("blocked.test", usque_core::RoutingAction::Reject),
+                ("192.0.2.7", usque_core::RoutingAction::Reject),
+            ])
+            .routing
+            .rules;
+            let mut previous = profile.clone();
+            previous.vpn_gate.enabled = true;
+            assert_eq!(
+                usque_core::classify_reconfigure(&previous, &profile),
+                usque_core::ReconfigureClass::HotVpnGate
+            );
+            // A switched exit owns a distinct policy. Its rules cannot be
+            // assumed to have reached the retained WARP runtime.
+            let policy = Arc::new(
+                GeoDirectPolicy::disabled()
+                    .with_custom_rules(&profile)
+                    .unwrap(),
+            );
+            runtime
+                .replace_gate(
+                    &profile,
+                    None,
+                    policy,
+                    watch::channel(GateStatus::default()).0,
+                    &CancellationToken::new(),
+                )
+                .await
+                .unwrap();
+            let _tun = tun.then(|| runtime.attach_tun().unwrap());
+            runtime.reconfigure_frontends(&profile).await.unwrap();
+            assert!(runtime.final_blocked);
+            assert!(runtime.listeners().is_empty());
+            assert_eq!(
+                old_policy.route_host("blocked.test"),
+                crate::GeoRoute::Tunnel
+            );
+            assert!(runtime.prepare_routing_update(&profile).is_err());
+            runtime.activate_final().await.unwrap();
+            assert!(!runtime.final_blocked);
+            assert_eq!(runtime.socks5_listeners().len(), 1);
+            assert_eq!(
+                old_policy.route_host("blocked.test"),
+                crate::GeoRoute::Reject
+            );
+            assert_eq!(
+                runtime.ads_policy().route_ip("192.0.2.7".parse().unwrap()),
+                crate::GeoRoute::Reject
+            );
+            runtime.shutdown().await;
+        }
+    }
+
+    #[tokio::test]
+    async fn failed_warp_routing_restoration_never_reopens_frontends() {
+        let (mut runtime, _packets) = memory_warp().await;
+        let old_policy = runtime.ads_policy().clone();
+        let mut profile = DataPlaneRuntime::headless_profile(&Profile::default());
+        profile.frontends.tunnel = true;
+        profile.frontends.socks5 = true;
+        profile.proxy.socks5_listeners = vec!["127.0.0.1:0".parse().unwrap()];
+        profile.routing.rules = crate::geo_direct::routing_test_profile(&[(
+            "direct.test",
+            usque_core::RoutingAction::Direct,
+        )])
+        .routing
+        .rules;
+        let policy = Arc::new(
+            GeoDirectPolicy::disabled()
+                .with_custom_rules(&profile)
+                .unwrap(),
+        );
+        runtime
+            .replace_gate(
+                &profile,
+                None,
+                policy,
+                watch::channel(GateStatus::default()).0,
+                &CancellationToken::new(),
+            )
+            .await
+            .unwrap();
+        let _tun = runtime.attach_tun().unwrap();
+        // The memory protector has no TUN bypass authorization or physical DNS.
+        assert!(runtime.activate_final().await.is_err());
+        assert!(runtime.final_blocked);
+        assert!(runtime.listeners().is_empty());
+        assert_eq!(runtime.gate_status().stage, GateStage::Error);
+        assert_eq!(
+            old_policy.route_host("direct.test"),
+            crate::GeoRoute::Tunnel
+        );
+        assert!(runtime.prepare_routing_update(&profile).is_err());
+        runtime.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn disabling_gate_defers_frontends_until_tun_handoff_activation() {
+        let (mut runtime, channels) = memory_warp().await;
+        let mut profile = DataPlaneRuntime::headless_profile(&Profile::default());
+        profile.frontends.tunnel = true;
+        runtime
+            .replace_gate(
+                &profile,
+                None,
+                Arc::new(GeoDirectPolicy::disabled()),
+                watch::channel(GateStatus::default()).0,
+                &CancellationToken::new(),
+            )
+            .await
+            .unwrap();
+        let _tun = runtime.attach_tun().unwrap();
+        // Use a loopback ephemeral listener to prove that reconfiguration is
+        // deferred, rather than admitting proxy traffic before platform setup.
+        profile.frontends.socks5 = true;
+        profile.proxy.socks5_listeners = vec!["127.0.0.1:0".parse().unwrap()];
+        runtime.reconfigure_frontends(&profile).await.unwrap();
+        assert!(runtime.final_blocked);
+        assert!(runtime.listeners().is_empty());
+        if let RuntimeInner::ConnectIp(warp) = &runtime.inner {
+            assert!(warp.listeners().is_empty());
+        }
+        assert!(runtime.send_packet(&[0x45; 20]).await.is_err());
+        assert!(!channels.cancellation.is_cancelled());
+
+        runtime.activate_final().await.unwrap();
+        assert!(!runtime.final_blocked);
+        assert!(runtime.pending_frontends.is_none());
+        assert_eq!(runtime.socks5_listeners().len(), 1);
+        assert_eq!(runtime.gate_status().stage, GateStage::Disabled);
+        assert!(!channels.cancellation.is_cancelled());
+        runtime.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn cancelled_handoff_cannot_reconfigure_or_activate_pending_frontends() {
+        let (mut runtime, _) = memory_warp().await;
+        let profile = DataPlaneRuntime::headless_profile(&Profile::default());
+        runtime
+            .replace_gate(
+                &profile,
+                None,
+                Arc::new(GeoDirectPolicy::disabled()),
+                watch::channel(GateStatus::default()).0,
+                &CancellationToken::new(),
+            )
+            .await
+            .unwrap();
+        let mut wrong_target = profile.clone();
+        wrong_target.vpn_gate.enabled = true;
+        assert!(runtime.reconfigure_frontends(&wrong_target).await.is_err());
+        assert!(runtime.final_blocked);
+        runtime.cancel_immediately();
+        assert!(runtime.reconfigure_frontends(&profile).await.is_err());
+        assert!(runtime.attach_tun().is_err());
+        assert!(runtime.activate_final().await.is_err());
+        assert!(runtime.final_blocked);
+        runtime.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn gate_failure_cancels_warp_but_a_pending_node_switch_does_not() {
+        let (mut runtime, channels) = memory_warp().await;
+        let profile = DataPlaneRuntime::headless_profile(&Profile::default());
+        runtime.quiesce_final();
+        assert!(runtime.reconfigure_frontends(&profile).await.is_err());
+        assert!(!channels.cancellation.is_cancelled());
+        runtime.fail_gate(GateFailure::Authentication).await;
+        // The mux observes the synchronous stop signal on its next poll and
+        // then closes the managed WARP channel it owns.
+        tokio::time::timeout(
+            std::time::Duration::from_secs(1),
+            channels.cancellation.cancelled(),
+        )
+        .await
+        .unwrap();
+        assert!(channels.cancellation.is_cancelled());
+        assert_eq!(
+            runtime.gate_status().warp_stage.as_deref(),
+            Some("disconnected")
+        );
+        assert!(matches!(runtime.health(), RuntimeHealth::Failed { .. }));
+        assert!(runtime.send_packet(&[0x45; 20]).await.is_err());
+        assert!(matches!(
+            runtime
+                .replace_gate(
+                    &profile,
+                    None,
+                    Arc::new(GeoDirectPolicy::disabled()),
+                    watch::channel(GateStatus::default()).0,
+                    &CancellationToken::new()
+                )
+                .await,
+            Err(TransportError::TunnelClosed)
+        ));
+        runtime.shutdown().await;
+    }
+    #[tokio::test]
+    async fn caller_keeps_startup_evidence_when_no_runtime_is_created() {
+        struct Denied;
+        #[async_trait::async_trait]
+        impl crate::SocketProtector for Denied {
+            fn protect(&self, _: crate::SocketHandle) -> Result<(), String> {
+                // Refuse protection before any packet can be sent.
+                Err("fixture denied".to_owned())
+            }
+        }
+        let key = usque_core::MasqueKeyPair::generate();
+        let identity = MasqueTlsIdentity::new(
+            key.private_sec1_der().unwrap(),
+            &key.public_spki_der().unwrap(),
+            "172.16.0.2".parse().unwrap(),
+            "2001:db8::2".parse().unwrap(),
+        )
+        .unwrap();
+        let mut profile = usque_core::Profile {
+            transport: usque_core::TransportPolicy::Http3,
+            ..Default::default()
+        };
+        profile.frontends.socks5 = false;
+        profile.frontends.http = false;
+        let telemetry = crate::ConnectionTelemetry::new(32);
+        let result = DataPlaneRuntime::start_with_vpngate_and_telemetry(
+            &profile,
+            identity,
+            Arc::new(Denied),
+            None,
+            Arc::new(GeoDirectPolicy::disabled()),
+            VpnGateStart::default(),
+            telemetry.clone(),
+        )
+        .await;
+        let error = match result {
+            Ok(mut runtime) => {
+                runtime.shutdown().await;
+                panic!("protection must fail closed")
+            }
+            Err(error) => error,
+        };
+        telemetry.record_startup_failure(&error);
+        let snapshot = telemetry.snapshot();
+        assert_eq!(
+            snapshot.events.last().unwrap().event_type,
+            crate::ConnectionEventType::Failed
+        );
+        assert!(
+            snapshot
+                .events
+                .iter()
+                .any(|event| event.candidate_id.is_some()
+                    && event.event_type == crate::ConnectionEventType::CandidateRejected)
+        );
+        assert_eq!(
+            snapshot.metrics.last_failure_code,
+            Some(usque_core::TransportFailureCode::SocketProtectionFailed)
+        );
+    }
+    #[tokio::test]
+    async fn startup_cancellation_and_deadline_join_real_handshakes_and_release_leases() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        struct Lease(Arc<AtomicUsize>);
+        impl Drop for Lease {
+            fn drop(&mut self) {
+                self.0.fetch_sub(1, Ordering::SeqCst);
+            }
+        }
+        struct Protector {
+            leases: Arc<AtomicUsize>,
+            started: Arc<tokio::sync::Notify>,
+        }
+        #[async_trait::async_trait]
+        impl crate::SocketProtector for Protector {
+            fn protect(&self, _: crate::SocketHandle) -> Result<(), String> {
+                Ok(())
+            }
+            async fn protect_for_target(
+                &self,
+                _: crate::SocketHandle,
+                endpoint: SocketAddr,
+                _: crate::DirectProtocol,
+            ) -> Result<crate::DirectEgressLease, String> {
+                assert!(endpoint.ip().is_loopback());
+                self.leases.fetch_add(1, Ordering::SeqCst);
+                self.started.notify_one();
+                Ok(crate::DirectEgressLease::hold(Lease(self.leases.clone())))
+            }
+        }
+        for data_plane in [DataPlaneMode::ConnectIp, DataPlaneMode::L4Proxy] {
+            for deadline_expires in [false, true] {
+                let peer = tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap();
+                let endpoint = peer.local_addr().unwrap();
+                let key = usque_core::MasqueKeyPair::generate();
+                let mut identity = MasqueTlsIdentity::new(
+                    key.private_sec1_der().unwrap(),
+                    &key.public_spki_der().unwrap(),
+                    "172.16.0.2".parse().unwrap(),
+                    "2001:db8::2".parse().unwrap(),
+                )
+                .unwrap();
+                identity.provider = Some(usque_core::IdentityProvider::Consumer);
+                let mut profile = usque_core::Profile {
+                    data_plane,
+                    transport: usque_core::TransportPolicy::Http3,
+                    ip_policy: usque_core::IpPolicy::Ipv4Only,
+                    ..Default::default()
+                };
+                profile.frontends.socks5 = false;
+                profile.frontends.http = false;
+                profile.endpoint.selection = usque_core::EndpointSelection::Custom;
+                profile.endpoint.ipv4 = "127.0.0.1".parse().unwrap();
+                profile.endpoint.port = endpoint.port();
+                let leases = Arc::new(AtomicUsize::new(0));
+                let started = Arc::new(tokio::sync::Notify::new());
+                let protector = Arc::new(Protector {
+                    leases: leases.clone(),
+                    started: started.clone(),
+                });
+                let cancellation = CancellationToken::new();
+                let telemetry = crate::ConnectionTelemetry::default();
+                let task = tokio::spawn({
+                    let cancellation = cancellation.clone();
+                    let telemetry = telemetry.clone();
+                    async move {
+                        DataPlaneRuntime::start_with_vpngate_and_telemetry(
+                            &profile,
+                            identity,
+                            protector,
+                            None,
+                            Arc::new(GeoDirectPolicy::disabled()),
+                            VpnGateStart {
+                                cancellation,
+                                deadline: Some(
+                                    Instant::now()
+                                        + if deadline_expires {
+                                            Duration::from_millis(100)
+                                        } else {
+                                            Duration::from_secs(3)
+                                        },
+                                ),
+                                ..Default::default()
+                            },
+                            telemetry,
+                        )
+                        .await
+                    }
+                });
+                tokio::time::timeout(Duration::from_secs(1), started.notified())
+                    .await
+                    .unwrap();
+                if !deadline_expires {
+                    cancellation.cancel();
+                }
+                let result = tokio::time::timeout(Duration::from_secs(2), task)
+                    .await
+                    .expect("cancelled constructors must join protocol cleanup")
+                    .unwrap();
+                let error = match result {
+                    Ok(mut runtime) => {
+                        runtime.shutdown().await;
+                        panic!("silent peer cannot establish a runtime")
+                    }
+                    Err(error) => error,
+                };
+                if deadline_expires {
+                    assert!(matches!(error, TransportError::ConnectTimeout));
+                } else {
+                    assert!(matches!(error, TransportError::TunnelClosed));
+                }
+                assert!(telemetry.startup_is_cancelled());
+                assert_eq!(leases.load(Ordering::SeqCst), 0);
+                assert!(
+                    !telemetry
+                        .snapshot()
+                        .events
+                        .iter()
+                        .any(|event| event.event_type
+                            == crate::ConnectionEventType::CandidateRejected)
+                );
+            }
+        }
+    }
+}
