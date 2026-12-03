@@ -508,6 +508,11 @@ def main() -> int:
         "iOS CI must inspect Rust LLVM bitcode with the matching llvm-nm tool without pipefail truncation",
     )
     require(
+        "flutter build ios --simulator --debug --no-pub" in workflow
+        and "flutter build ios --release --no-codesign --no-pub" in workflow,
+        "iOS CI must use debug mode for simulator builds and release mode for device builds",
+    )
+    require(
         'PROVISIONING_PROFILE_SPECIFIER = "$(IOS_APP_PROFILE_NAME)";' in project
         and 'PROVISIONING_PROFILE_SPECIFIER = "$(IOS_EXTENSION_PROFILE_NAME)";' in project,
         "manual IPA signing must bind the app and Packet Tunnel to their own provisioning profiles",

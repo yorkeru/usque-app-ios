@@ -123,7 +123,7 @@ jobs:
 
       - name: Build unsigned iOS Simulator app and Packet Tunnel extension
         working-directory: apps/usque_gui
-        run: flutter build ios --simulator --release --no-pub
+        run: flutter build ios --simulator --debug --no-pub
 
       - name: Build unsigned iOS device app and Packet Tunnel extension
         working-directory: apps/usque_gui
