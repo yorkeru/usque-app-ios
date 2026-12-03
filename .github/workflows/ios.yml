@@ -64,7 +64,9 @@ jobs:
           flutter --version
 
       - name: Install pinned Rust toolchain
-        run: rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal
+        run: |
+          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal
+          rustup component add llvm-tools-preview --toolchain "$RUST_TOOLCHAIN"
 
       - name: Resolve locked Flutter packages
         working-directory: apps/usque_gui
@@ -92,6 +94,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          LLVM_NM="$(find "$(rustc +"$RUST_TOOLCHAIN" --print sysroot)" -type f -path '*/bin/llvm-nm' -print -quit)"
+          test -x "$LLVM_NM"
+          "$LLVM_NM" --version
           for archive in \
             target/ios/aarch64-apple-ios/release/libusque_macos_runtime.a \
             target/ios/aarch64-apple-ios-sim/release/libusque_macos_runtime.a; do
@@ -105,7 +110,7 @@ jobs:
               _usque_macos_validate_warp_identity \
               _usque_macos_ios_session_configuration_json \
               _usque_macos_buffer_free; do
-              if ! nm -gU "$archive" | grep -Fq "$symbol"; then
+              if ! "$LLVM_NM" -g "$archive" | grep -Fq "$symbol"; then
                 echo "Missing Rust ABI export $symbol in $archive" >&2
                 exit 1
               fi

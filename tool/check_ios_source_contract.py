@@ -502,6 +502,10 @@ def main() -> int:
         "iOS CI must verify the profile-conversion ABI in Rust archives and linked Runner builds",
     )
     require(
+        "llvm-tools-preview" in workflow and '"$LLVM_NM" -g "$archive"' in workflow,
+        "iOS CI must inspect Rust LLVM bitcode with the matching Rust llvm-nm tool",
+    )
+    require(
         'PROVISIONING_PROFILE_SPECIFIER = "$(IOS_APP_PROFILE_NAME)";' in project
         and 'PROVISIONING_PROFILE_SPECIFIER = "$(IOS_EXTENSION_PROFILE_NAME)";' in project,
         "manual IPA signing must bind the app and Packet Tunnel to their own provisioning profiles",
