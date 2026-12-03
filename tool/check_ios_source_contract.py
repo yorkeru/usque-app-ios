@@ -516,9 +516,9 @@ def main() -> int:
     )
     require(
         "llvm-tools-preview" in workflow
-        and '"$LLVM_NM" -g "$archive" > "$SYMBOL_FILE"' in workflow
+        and '"$LLVM_NM" -g --defined-only "$archive" > "$SYMBOL_FILE"' in workflow
         and 'grep -Fq "$symbol" "$SYMBOL_FILE"' in workflow,
-        "iOS CI must inspect Rust LLVM bitcode with the matching llvm-nm tool without pipefail truncation",
+        "iOS CI must verify defined Rust ABI exports with the matching llvm-nm tool without pipefail truncation",
     )
     require(
         "flutter build ios --simulator --debug --no-pub" in workflow

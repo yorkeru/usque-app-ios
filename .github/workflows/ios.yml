@@ -106,7 +106,7 @@ jobs:
             target/ios/aarch64-apple-ios/release/libusque_macos_runtime.a \
             target/ios/aarch64-apple-ios-sim/release/libusque_macos_runtime.a; do
             test -s "$archive"
-            "$LLVM_NM" -g "$archive" > "$SYMBOL_FILE"
+            "$LLVM_NM" -g --defined-only "$archive" > "$SYMBOL_FILE"
             for symbol in \
               _usque_macos_protocol_version \
               _usque_macos_runtime_create_with_broker \
@@ -120,7 +120,7 @@ jobs:
               _usque_macos_ios_session_configuration_json \
               _usque_macos_buffer_free; do
               if ! grep -Fq "$symbol" "$SYMBOL_FILE"; then
-                echo "Missing Rust ABI export $symbol in $archive" >&2
+                echo "Missing defined Rust ABI export $symbol in $archive" >&2
                 exit 1
               fi
             done
@@ -158,7 +158,18 @@ jobs:
 
       - name: Build unsigned iOS Simulator app and Packet Tunnel extension
         working-directory: apps/usque_gui
-        run: flutter build ios --simulator --debug --no-pub
+        shell: bash
+        run: |
+          set -euo pipefail
+          build_log="$RUNNER_TEMP/usque-ios-simulator-build.log"
+          if flutter build ios --simulator --debug --no-pub --verbose > "$build_log" 2>&1; then
+            tail -n 30 "$build_log"
+          else
+            status=$?
+            echo "Simulator build failed; showing linker and archive diagnostics:"
+            grep -E -C 3 'Undefined symbol|Undefined symbols|ld:|error:|warning:|libusque_macos_runtime|force_load|clang.*-target' "$build_log" | tail -n 300 || true
+            exit "$status"
+          fi
 
       - name: Build unsigned iOS device app and Packet Tunnel extension
         working-directory: apps/usque_gui
