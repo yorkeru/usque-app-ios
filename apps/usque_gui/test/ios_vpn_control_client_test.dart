@@ -131,6 +131,10 @@ void main() {
             'invalid_packet_drops': 0,
             'outbound_backpressure_drops': 3,
             'inbound_write_failures': 0,
+            'flow_to_rust_queued_packets': 17,
+            'flow_to_rust_queued_bytes': 2048,
+            'rust_to_flow_written_packets': 16,
+            'rust_to_flow_written_bytes': 1900,
           },
         },
       };
@@ -141,6 +145,10 @@ void main() {
       expect(status.status, 'connected');
       expect(status.dataPlaneReady, isTrue);
       expect(status.packetBridgeMetrics?['outbound_backpressure_drops'], 3);
+      expect(status.packetBridgeMetrics?['flow_to_rust_queued_packets'], 17);
+      expect(status.packetBridgeMetrics?['flow_to_rust_queued_bytes'], 2048);
+      expect(status.packetBridgeMetrics?['rust_to_flow_written_packets'], 16);
+      expect(status.packetBridgeMetrics?['rust_to_flow_written_bytes'], 1900);
     },
   );
 

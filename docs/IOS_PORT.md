@@ -16,6 +16,7 @@
 - Runner 使用 iOS 14.0+ `includeAllNetworks` 全隧道配置；Packet Tunnel 安装双栈默认路由但不添加 endpoint IP 排除路由。Apple 文档说明全隧道会自动排除直接与 VPN server 通信的外层流量；Rust socket 及网络切换仍需真机验证。
 - Engine 对 `connect`、`retry`、`disconnect` 使用单一生命周期队列，避免异步 status/prepare/start/stop 重叠；停止未确认时不会继续切换 profile。此队列和主线程回调规则已有源码合约断言，但尚不能代替 iOS 运行时测试。
 - Packet Tunnel 将 IPv4/IPv6 默认路由与 DNS 设置、packetFlow 桥接、阻塞开关和 Rust runtime 生命周期相连；停止时先提交 Rust Stop，再等待 packetFlow 屏障，最后销毁 runtime。
+- packetFlow 快照记录成功进入 Rust 有界队列的包/字节数，以及 `NEPacketTunnelFlow.writePackets` 接受的包/字节数；这些是本地桥接计数，不证明包已通过 Connect-IP 到达外网，也不能替代真机流量与泄漏验收。
 - Stop 使用单一 teardown 所有者门闩；重复系统停止请求排队等待同一清理屏障，超时后保留仍可能正在回调的 native runtime，避免重复轮询或释放悬空句柄。
 - `setTunnelNetworkSettings` 调用通过有界串行队列执行。超时的非清理设置请求不会在之后启动；清理请求仍排在在途回调之后，避免迟到回调把已停止隧道的路由重新装回。VPN Stop 轮询耗尽时返回明确的 `IOS_VPN_STOP_INCOMPLETE`，不再把仍活动状态当作成功。
 

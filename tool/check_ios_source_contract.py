@@ -418,6 +418,19 @@ def main() -> int:
         "maximumPacketBytes = 65_535" in bridge,
         "packet bridge must bound every packet before allocating/copying",
     )
+    bridge_metrics = (
+        "flow_to_rust_queued_packets",
+        "flow_to_rust_queued_bytes",
+        "rust_to_flow_written_packets",
+        "rust_to_flow_written_bytes",
+    )
+    require(
+        all(metric in bridge and metric in control and metric in dart_control for metric in bridge_metrics)
+        and "flowToRustQueuedPackets = Self.saturatingAdd" in bridge
+        and "rustToFlowWrittenPackets = Self.saturatingAdd" in bridge
+        and "private static func saturatingAdd" in bridge,
+        "packet bridge success counters must be bounded and flow through Provider and Dart allowlists",
+    )
     require(
         "packetProtocol(packet) != nil" in bridge,
         "outbound packets must pass IP family and length validation",

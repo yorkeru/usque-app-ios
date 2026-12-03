@@ -148,6 +148,10 @@ class IOSVPNControlStatus {
           'invalid_packet_drops',
           'outbound_backpressure_drops',
           'inbound_write_failures',
+          'flow_to_rust_queued_packets',
+          'flow_to_rust_queued_bytes',
+          'rust_to_flow_written_packets',
+          'rust_to_flow_written_bytes',
         };
         if (rawMetrics is! Map<Object?, Object?> ||
             rawMetrics.keys.toSet().difference(metricNames).isNotEmpty ||

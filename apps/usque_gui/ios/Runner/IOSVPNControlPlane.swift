@@ -363,16 +363,27 @@ final class IOSVPNControlPlane: NSObject, FlutterPlugin {
     if let metrics = value["packet_bridge_metrics"] as? [String: Any],
       Set(metrics.keys) == Set([
         "invalid_packet_drops", "outbound_backpressure_drops", "inbound_write_failures",
+        "flow_to_rust_queued_packets", "flow_to_rust_queued_bytes",
+        "rust_to_flow_written_packets", "rust_to_flow_written_bytes",
       ]),
       let invalidPacketDrops = metrics["invalid_packet_drops"] as? Int,
       let backpressureDrops = metrics["outbound_backpressure_drops"] as? Int,
       let writeFailures = metrics["inbound_write_failures"] as? Int,
-      invalidPacketDrops >= 0, backpressureDrops >= 0, writeFailures >= 0
+      let queuedPackets = metrics["flow_to_rust_queued_packets"] as? Int,
+      let queuedBytes = metrics["flow_to_rust_queued_bytes"] as? Int,
+      let writtenPackets = metrics["rust_to_flow_written_packets"] as? Int,
+      let writtenBytes = metrics["rust_to_flow_written_bytes"] as? Int,
+      invalidPacketDrops >= 0, backpressureDrops >= 0, writeFailures >= 0,
+      queuedPackets >= 0, queuedBytes >= 0, writtenPackets >= 0, writtenBytes >= 0
     {
       sanitized["packet_bridge_metrics"] = [
         "invalid_packet_drops": invalidPacketDrops,
         "outbound_backpressure_drops": backpressureDrops,
         "inbound_write_failures": writeFailures,
+        "flow_to_rust_queued_packets": queuedPackets,
+        "flow_to_rust_queued_bytes": queuedBytes,
+        "rust_to_flow_written_packets": writtenPackets,
+        "rust_to_flow_written_bytes": writtenBytes,
       ]
     }
     return sanitized

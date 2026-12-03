@@ -25,6 +25,10 @@ final class RustPacketFlowBridge {
   private var invalidPacketDrops = 0
   private var outboundBackpressureDrops = 0
   private var inboundWriteFailures = 0
+  private var flowToRustQueuedPackets = 0
+  private var flowToRustQueuedBytes = 0
+  private var rustToFlowWrittenPackets = 0
+  private var rustToFlowWrittenBytes = 0
 
   init(packetFlow: NEPacketTunnelFlow, onFailure: @escaping (String) -> Void) {
     self.packetFlow = packetFlow
@@ -164,7 +168,10 @@ final class RustPacketFlowBridge {
 
     switch status {
     case 0:
-      break
+      stateLock.lock()
+      flowToRustQueuedPackets = Self.saturatingAdd(flowToRustQueuedPackets, 1)
+      flowToRustQueuedBytes = Self.saturatingAdd(flowToRustQueuedBytes, packet.count)
+      stateLock.unlock()
     case -2:
       // The Rust queue is bounded. Drop only this packet and make overload
       // visible; never retry it under a later session or grow an unbounded queue.
@@ -221,6 +228,11 @@ final class RustPacketFlowBridge {
       reportFailure("packet_flow_write_failed")
       return
     }
+    let byteCount = packets.reduce(0) { Self.saturatingAdd($0, $1.count) }
+    stateLock.lock()
+    rustToFlowWrittenPackets = Self.saturatingAdd(rustToFlowWrittenPackets, packets.count)
+    rustToFlowWrittenBytes = Self.saturatingAdd(rustToFlowWrittenBytes, byteCount)
+    stateLock.unlock()
   }
 
   func metricsSnapshot() -> [String: Int] {
@@ -230,7 +242,15 @@ final class RustPacketFlowBridge {
       "invalid_packet_drops": invalidPacketDrops,
       "outbound_backpressure_drops": outboundBackpressureDrops,
       "inbound_write_failures": inboundWriteFailures,
+      "flow_to_rust_queued_packets": flowToRustQueuedPackets,
+      "flow_to_rust_queued_bytes": flowToRustQueuedBytes,
+      "rust_to_flow_written_packets": rustToFlowWrittenPackets,
+      "rust_to_flow_written_bytes": rustToFlowWrittenBytes,
     ]
+  }
+
+  private static func saturatingAdd(_ value: Int, _ amount: Int) -> Int {
+    value > Int.max - amount ? Int.max : value + amount
   }
 
   private func reportFailure(_ code: String) {
