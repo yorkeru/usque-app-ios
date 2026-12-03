@@ -155,6 +155,11 @@ def main() -> int:
     ):
         require(method in engine, f"iOS engine control must implement {method}")
     require(
+        "Self.flutterError(" in engine
+        and "private static func flutterError(code: String, message: String) -> FlutterError" in engine,
+        "IOSEngineControlPlane must define its own FlutterError helper",
+    )
+    require(
         '"vpn": false' in engine
         and "IOS_RUNTIME_UNVERIFIED" in engine
         and "usque_macos_register_ios_consumer_identity" in engine

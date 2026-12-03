@@ -847,6 +847,10 @@ final class IOSEngineControlPlane: NSObject, FlutterPlugin, FlutterStreamHandler
     return group
   }
 
+  private static func flutterError(code: String, message: String) -> FlutterError {
+    FlutterError(code: code, message: message, details: nil)
+  }
+
   private static func encode(_ profiles: [[String: Any]]) -> String {
     guard let data = try? JSONSerialization.data(withJSONObject: profiles, options: [.fragmentsAllowed]) else { return "[]" }
     return String(data: data, encoding: .utf8) ?? "[]"
