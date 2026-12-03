@@ -153,8 +153,8 @@ jobs:
                 echo "Simulator Rust archive mismatch for $target ($arch): $archive" >&2
                 exit 1
               fi
-              if [[ "$flags" != *"-force_load"*"$expected_suffix"* ]]; then
-                echo "Simulator Rust archive is not force-loaded for $target ($arch): $flags" >&2
+              if [[ "$flags" != *"$expected_suffix"* ]]; then
+                echo "Simulator Rust archive is not present in linker flags for $target ($arch): $flags" >&2
                 exit 1
               fi
               test -s "$archive"
@@ -173,7 +173,12 @@ jobs:
           else
             status=$?
             echo "Simulator build failed; showing linker and archive diagnostics:"
-            grep -iE -C 3 'Undefined symbol|ld:|error|failed|failure|fatal|issueType.*Error|libusque_macos_runtime|force_load|clang.*-target' "$build_log" | tail -n 400 || true
+            diagnostics_file="$RUNNER_TEMP/usque-ios-linker-diagnostics.log"
+            grep -iE -C 3 'Undefined symbol|duplicate symbol|ld:|error|failed|failure|fatal|issueType.*Error' "$build_log" > "$diagnostics_file" || true
+            echo "First linker diagnostics:"
+            head -n 250 "$diagnostics_file"
+            echo "Final linker diagnostics:"
+            tail -n 80 "$diagnostics_file"
             exit "$status"
           fi
 

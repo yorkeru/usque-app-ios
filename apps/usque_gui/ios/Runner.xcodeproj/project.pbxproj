@@ -486,7 +486,6 @@ targetProxy = A10000000000000000000013 /* PBXContainerItemProxy */;
 "USQUE_RUST_ARCHIVE[sdk=iphonesimulator*]" = "$(SRCROOT)/../../../target/ios/iphonesimulator/release/libusque_macos_runtime.a";
 OTHER_LDFLAGS = (
 "$(inherited)",
-"-force_load",
 "$(USQUE_RUST_ARCHIVE)",
 "-framework", "CoreFoundation",
 "-framework", "Network",
@@ -680,7 +679,6 @@ PROVISIONING_PROFILE_SPECIFIER = "$(IOS_APP_PROFILE_NAME)";
 "USQUE_RUST_ARCHIVE[sdk=iphonesimulator*]" = "$(SRCROOT)/../../../target/ios/iphonesimulator/release/libusque_macos_runtime.a";
 OTHER_LDFLAGS = (
 "$(inherited)",
-"-force_load",
 "$(USQUE_RUST_ARCHIVE)",
 "-framework", "CoreFoundation",
 "-framework", "Network",
@@ -717,7 +715,6 @@ PROVISIONING_PROFILE_SPECIFIER = "$(IOS_APP_PROFILE_NAME)";
 "USQUE_RUST_ARCHIVE[sdk=iphonesimulator*]" = "$(SRCROOT)/../../../target/ios/iphonesimulator/release/libusque_macos_runtime.a";
 OTHER_LDFLAGS = (
 "$(inherited)",
-"-force_load",
 "$(USQUE_RUST_ARCHIVE)",
 "-framework", "CoreFoundation",
 "-framework", "Network",
@@ -750,7 +747,6 @@ USQUE_RUST_ARCHIVE = "$(SRCROOT)/../../../target/ios/aarch64-apple-ios/release/l
 "USQUE_RUST_ARCHIVE[sdk=iphonesimulator*]" = "$(SRCROOT)/../../../target/ios/iphonesimulator/release/libusque_macos_runtime.a";
 OTHER_LDFLAGS = (
 "$(inherited)",
-"-force_load",
 "$(USQUE_RUST_ARCHIVE)",
 "-framework",
 "CoreFoundation",
@@ -795,7 +791,6 @@ USQUE_RUST_ARCHIVE = "$(SRCROOT)/../../../target/ios/aarch64-apple-ios/release/l
 "USQUE_RUST_ARCHIVE[sdk=iphonesimulator*]" = "$(SRCROOT)/../../../target/ios/iphonesimulator/release/libusque_macos_runtime.a";
 OTHER_LDFLAGS = (
 "$(inherited)",
-"-force_load",
 "$(USQUE_RUST_ARCHIVE)",
 "-framework",
 "CoreFoundation",
@@ -841,7 +836,6 @@ USQUE_RUST_ARCHIVE = "$(SRCROOT)/../../../target/ios/aarch64-apple-ios/release/l
 "USQUE_RUST_ARCHIVE[sdk=iphonesimulator*]" = "$(SRCROOT)/../../../target/ios/iphonesimulator/release/libusque_macos_runtime.a";
 OTHER_LDFLAGS = (
 "$(inherited)",
-"-force_load",
 "$(USQUE_RUST_ARCHIVE)",
 "-framework",
 "CoreFoundation",

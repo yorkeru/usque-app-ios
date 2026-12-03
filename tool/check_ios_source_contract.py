@@ -499,6 +499,10 @@ def main() -> int:
         "Runner and Packet Tunnel targets must link the Rust static library",
     )
     require(
+        '"-force_load"' not in project,
+        "iOS targets must use normal archive extraction to avoid duplicate symbols from unused members",
+    )
+    require(
         project.count('"USQUE_RUST_ARCHIVE[sdk=iphonesimulator*]" =') == 6
         and not re.search(r"(?m)^\s*[A-Za-z_][A-Za-z0-9_]*\[sdk=[^]]+\]\s*=", project),
         "all simulator SDK-qualified Xcode build setting keys must be quoted",
@@ -548,7 +552,7 @@ def main() -> int:
         and "-arch \"$arch\"" in workflow
         and "USQUE_RUST_ARCHIVE = " in workflow
         and "OTHER_LDFLAGS = " in workflow,
-        "iOS CI must verify both simulator architectures select and force-load matching Rust archives",
+        "iOS CI must verify both simulator architectures select and link matching Rust archives",
     )
     require(
         'PROVISIONING_PROFILE_SPECIFIER = "$(IOS_APP_PROFILE_NAME)";' in project
