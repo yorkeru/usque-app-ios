@@ -128,7 +128,7 @@ jobs:
             echo "Verified packet ABI exports in $archive"
           done
           simulator_archive=target/ios/iphonesimulator/release/libusque_macos_runtime.a
-          lipo -verify_arch arm64 x86_64 "$simulator_archive"
+          lipo "$simulator_archive" -verify_arch arm64 x86_64
 
       - name: Verify resolved Rust linker settings for simulator
         shell: bash

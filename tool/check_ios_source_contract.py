@@ -510,7 +510,7 @@ def main() -> int:
     )
     require(
         'lipo -create "$simulator_arm64_archive" "$simulator_x86_64_archive"' in rust_build
-        and 'lipo -verify_arch arm64 x86_64 "$simulator_universal_archive"' in rust_build,
+        and 'lipo "$simulator_universal_archive" -verify_arch arm64 x86_64' in rust_build,
         "iOS Rust build must create and verify a universal simulator archive",
     )
     require(
@@ -543,7 +543,7 @@ def main() -> int:
     require(
         "Verify resolved Rust linker settings for simulator" in workflow
         and 'expected_suffix="/target/ios/iphonesimulator/release/libusque_macos_runtime.a"' in workflow
-        and 'lipo -verify_arch arm64 x86_64 "$simulator_archive"' in workflow
+        and 'lipo "$simulator_archive" -verify_arch arm64 x86_64' in workflow
         and "for arch in arm64 x86_64; do" in workflow
         and "-arch \"$arch\"" in workflow
         and "USQUE_RUST_ARCHIVE = " in workflow

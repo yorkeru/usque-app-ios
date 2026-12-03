@@ -44,7 +44,7 @@ if [[ "$TARGETS_STRING" == *" aarch64-apple-ios-sim "* || "$TARGETS_STRING" == *
   mkdir -p "$(dirname "$simulator_universal_archive")"
   lipo -create "$simulator_arm64_archive" "$simulator_x86_64_archive" \
     -output "$simulator_universal_archive"
-  lipo -verify_arch arm64 x86_64 "$simulator_universal_archive"
+  lipo "$simulator_universal_archive" -verify_arch arm64 x86_64
   echo "Created universal simulator archive: $simulator_universal_archive"
 fi
 
