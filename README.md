@@ -246,6 +246,8 @@ VPN activation remains fail-closed: endpoint exclusions are IP-based rather
 than socket-specific, and signed-device traffic/leak validation has not run.
 This is not a usable VPN client; see the [iOS build and signing notes](docs/IOS_PORT.md).
 
+**iOS self-sign test build (not a usable VPN):** [Download the unsigned test IPA](https://github.com/yorkeru/usque-app-ios/releases/download/ios-self-sign-test-4efba93/usque-ios-self-sign-test-4efba93.ipa), built from commit `4efba93`. It must be signed by the tester; iOS VPN activation is still disabled (`IOS_RUNTIME_UNVERIFIED`), so it cannot establish a VPN tunnel or validate device traffic/leak protection.
+
 ### macOS in v0.3.5
 
 The macOS version supports local HTTP and SOCKS5 proxies on macOS 13 and later. System-wide TUN remains disabled in release DMGs. See the [macOS feature matrix](docs/MACOS_WINDOWS_PARITY.md) and [installation guide](docs/INSTALLATION.md#choose-a-package).
