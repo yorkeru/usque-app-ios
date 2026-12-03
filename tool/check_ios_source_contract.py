@@ -502,8 +502,10 @@ def main() -> int:
         "iOS CI must verify the profile-conversion ABI in Rust archives and linked Runner builds",
     )
     require(
-        "llvm-tools-preview" in workflow and '"$LLVM_NM" -g "$archive"' in workflow,
-        "iOS CI must inspect Rust LLVM bitcode with the matching Rust llvm-nm tool",
+        "llvm-tools-preview" in workflow
+        and '"$LLVM_NM" -g "$archive" > "$SYMBOL_FILE"' in workflow
+        and 'grep -Fq "$symbol" "$SYMBOL_FILE"' in workflow,
+        "iOS CI must inspect Rust LLVM bitcode with the matching llvm-nm tool without pipefail truncation",
     )
     require(
         'PROVISIONING_PROFILE_SPECIFIER = "$(IOS_APP_PROFILE_NAME)";' in project
