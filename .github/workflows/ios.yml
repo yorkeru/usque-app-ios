@@ -104,7 +104,8 @@ jobs:
           trap 'rm -f "$SYMBOL_FILE"' EXIT
           for archive in \
             target/ios/aarch64-apple-ios/release/libusque_macos_runtime.a \
-            target/ios/aarch64-apple-ios-sim/release/libusque_macos_runtime.a; do
+            target/ios/aarch64-apple-ios-sim/release/libusque_macos_runtime.a \
+            target/ios/x86_64-apple-ios/release/libusque_macos_runtime.a; do
             test -s "$archive"
             "$LLVM_NM" -g --defined-only "$archive" > "$SYMBOL_FILE"
             for symbol in \
@@ -131,29 +132,36 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          expected_suffix="/target/ios/aarch64-apple-ios-sim/release/libusque_macos_runtime.a"
-          for target in Runner PacketTunnel; do
-            settings_file="$RUNNER_TEMP/usque-${target}-build-settings.txt"
-            xcodebuild \
-              -project apps/usque_gui/ios/Runner.xcodeproj \
-              -target "$target" \
-              -configuration Debug \
-              -sdk iphonesimulator \
-              -showBuildSettings > "$settings_file"
-            echo "Effective Rust link settings for $target:"
-            grep -E '^[[:space:]]+(SRCROOT|SDKROOT|USQUE_RUST_ARCHIVE|OTHER_LDFLAGS) =' "$settings_file"
-            archive="$(sed -n 's/^[[:space:]]*USQUE_RUST_ARCHIVE = //p' "$settings_file" | tail -n 1)"
-            flags="$(sed -n 's/^[[:space:]]*OTHER_LDFLAGS = //p' "$settings_file" | tail -n 1)"
-            if [[ "$archive" != *"$expected_suffix" ]]; then
-              echo "Simulator Rust archive mismatch for $target: $archive" >&2
-              exit 1
-            fi
-            if [[ "$flags" != *"-force_load"*"$expected_suffix"* ]]; then
-              echo "Simulator Rust archive is not force-loaded for $target: $flags" >&2
-              exit 1
-            fi
-            test -s "$archive"
-            rm -f "$settings_file"
+          for arch in arm64 x86_64; do
+            case "$arch" in
+              arm64) expected_suffix="/target/ios/aarch64-apple-ios-sim/release/libusque_macos_runtime.a" ;;
+              x86_64) expected_suffix="/target/ios/x86_64-apple-ios/release/libusque_macos_runtime.a" ;;
+              *) echo "Unexpected simulator architecture: $arch" >&2; exit 1 ;;
+            esac
+            for target in Runner PacketTunnel; do
+              settings_file="$RUNNER_TEMP/usque-${target}-${arch}-build-settings.txt"
+              xcodebuild \
+                -project apps/usque_gui/ios/Runner.xcodeproj \
+                -target "$target" \
+                -configuration Debug \
+                -sdk iphonesimulator \
+                -arch "$arch" \
+                -showBuildSettings > "$settings_file"
+              echo "Effective Rust link settings for $target ($arch):"
+              grep -E '^[[:space:]]+(SRCROOT|SDKROOT|USQUE_RUST_ARCHIVE|OTHER_LDFLAGS) =' "$settings_file"
+              archive="$(sed -n 's/^[[:space:]]*USQUE_RUST_ARCHIVE = //p' "$settings_file" | tail -n 1)"
+              flags="$(sed -n 's/^[[:space:]]*OTHER_LDFLAGS = //p' "$settings_file" | tail -n 1)"
+              if [[ "$archive" != *"$expected_suffix" ]]; then
+                echo "Simulator Rust archive mismatch for $target ($arch): $archive" >&2
+                exit 1
+              fi
+              if [[ "$flags" != *"-force_load"*"$expected_suffix"* ]]; then
+                echo "Simulator Rust archive is not force-loaded for $target ($arch): $flags" >&2
+                exit 1
+              fi
+              test -s "$archive"
+              rm -f "$settings_file"
+            done
           done
 
       - name: Build unsigned iOS Simulator app and Packet Tunnel extension
@@ -216,6 +224,7 @@ jobs:
           path: |
             target/ios/aarch64-apple-ios/release/libusque_macos_runtime.a
             target/ios/aarch64-apple-ios-sim/release/libusque_macos_runtime.a
+            target/ios/x86_64-apple-ios/release/libusque_macos_runtime.a
             apps/usque_gui/build/ios/iphonesimulator/Runner.app
             apps/usque_gui/build/ios/iphoneos/Runner.app
 

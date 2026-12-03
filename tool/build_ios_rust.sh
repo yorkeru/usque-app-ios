@@ -12,7 +12,7 @@ fi
 # simulator builds. Provider runtime and one-shot control wiring are present,
 # but production readiness remains false until Xcode and signed-device traffic
 # and leak testing validate the iOS platform adapter.
-read -r -a TARGETS <<< "${IOS_RUST_TARGETS:-aarch64-apple-ios aarch64-apple-ios-sim}"
+read -r -a TARGETS <<< "${IOS_RUST_TARGETS:-aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios}"
 if [[ "${#TARGETS[@]}" -eq 0 ]]; then
   echo "No iOS Rust targets requested." >&2
   exit 1

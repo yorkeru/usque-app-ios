@@ -125,6 +125,7 @@ def main() -> int:
     project = (IOS / "Runner.xcodeproj/project.pbxproj").read_text()
     docs = (ROOT / "docs/IOS_PORT.md").read_text()
     workflow = (ROOT / ".github/workflows/ios.yml").read_text()
+    rust_build = (ROOT / "tool/build_ios_rust.sh").read_text()
 
     require(
         "IOSVPNControlPlane.register(with: registrar)" in app_delegate,
@@ -498,9 +499,15 @@ def main() -> int:
         "Runner and Packet Tunnel targets must link the Rust static library",
     )
     require(
-        project.count('"USQUE_RUST_ARCHIVE[sdk=iphonesimulator*]" =') == 6
+        project.count('"USQUE_RUST_ARCHIVE[sdk=iphonesimulator*][arch=arm64]" =') == 6
+        and project.count('"USQUE_RUST_ARCHIVE[sdk=iphonesimulator*][arch=x86_64]" =') == 6
         and not re.search(r"(?m)^\s*[A-Za-z_][A-Za-z0-9_]*\[sdk=[^]]+\]\s*=", project),
-        "all SDK-qualified Xcode build setting keys must be quoted in the OpenStep project file",
+        "all architecture-qualified simulator archives must be quoted Xcode build settings",
+    )
+    require(
+        all(target in rust_build for target in ("aarch64-apple-ios", "aarch64-apple-ios-sim", "x86_64-apple-ios"))
+        and '"${IOS_RUST_TARGETS:-aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios}"' in rust_build,
+        "iOS Rust builds must produce device, Apple Silicon simulator, and Intel simulator archives",
     )
     require(
         workflow.count("_usque_macos_ios_session_configuration_json") >= 2
@@ -531,10 +538,13 @@ def main() -> int:
     )
     require(
         "Verify resolved Rust linker settings for simulator" in workflow
-        and 'expected_suffix="/target/ios/aarch64-apple-ios-sim/release/libusque_macos_runtime.a"' in workflow
+        and 'arm64) expected_suffix="/target/ios/aarch64-apple-ios-sim/release/libusque_macos_runtime.a"' in workflow
+        and 'x86_64) expected_suffix="/target/ios/x86_64-apple-ios/release/libusque_macos_runtime.a"' in workflow
+        and "for arch in arm64 x86_64; do" in workflow
+        and "-arch \"$arch\"" in workflow
         and "USQUE_RUST_ARCHIVE = " in workflow
         and "OTHER_LDFLAGS = " in workflow,
-        "iOS CI must verify effective simulator archive selection and force-load linker flags",
+        "iOS CI must verify both simulator architectures select and force-load matching Rust archives",
     )
     require(
         'PROVISIONING_PROFILE_SPECIFIER = "$(IOS_APP_PROFILE_NAME)";' in project
