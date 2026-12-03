@@ -173,7 +173,7 @@ jobs:
           else
             status=$?
             echo "Simulator build failed; showing linker and archive diagnostics:"
-            grep -E -C 3 'Undefined symbol|Undefined symbols|ld:|error:|warning:|libusque_macos_runtime|force_load|clang.*-target' "$build_log" | tail -n 300 || true
+            grep -iE -C 3 'Undefined symbol|ld:|error|failed|failure|fatal|issueType.*Error|libusque_macos_runtime|force_load|clang.*-target' "$build_log" | tail -n 400 || true
             exit "$status"
           fi
 
