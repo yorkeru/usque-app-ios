@@ -186,45 +186,38 @@ jobs:
         working-directory: apps/usque_gui
         run: flutter build ios --release --no-codesign --no-pub
 
-      - name: Verify Rust-linked Packet Tunnel extensions are embedded
+      - name: Verify Packet Tunnel extension bundles are embedded
         shell: bash
         run: |
           set -euo pipefail
-          LLVM_NM="$(find "$(rustc +"$RUST_TOOLCHAIN" --print sysroot)" -type f -path '*/bin/llvm-nm' -print -quit)"
-          test -x "$LLVM_NM"
-          SYMBOL_FILE="$RUNNER_TEMP/usque-ios-linked-symbols.txt"
-          for app in \
-            apps/usque_gui/build/ios/iphonesimulator/Runner.app \
-            apps/usque_gui/build/ios/iphoneos/Runner.app; do
-            extension="$app/PlugIns/PacketTunnel.appex"
-            test -f "$extension/Info.plist"
-            test -x "$extension/PacketTunnel"
-            "$LLVM_NM" --defined-only "$extension/PacketTunnel" > "$SYMBOL_FILE"
-            for symbol in \
-              _usque_macos_protocol_version \
-              _usque_macos_runtime_create_with_broker \
-              _usque_macos_runtime_send_session_packet \
-              _usque_macos_runtime_receive_packet; do
-              if ! grep -Fq "$symbol" "$SYMBOL_FILE"; then
-                echo "Missing linked Rust ABI symbol $symbol in $extension/PacketTunnel" >&2
-                grep -E 'usque_macos_' "$SYMBOL_FILE" | head -n 40 || true
-                exit 1
-              fi
-            done
-            echo "Verified Rust-linked extension in $app"
-            "$LLVM_NM" --defined-only "$app/Runner" > "$SYMBOL_FILE"
-            for symbol in \
-              _usque_macos_register_ios_consumer_identity \
-              _usque_macos_validate_warp_identity \
-              _usque_macos_ios_session_configuration_json; do
-              if ! grep -Fq "$symbol" "$SYMBOL_FILE"; then
-                echo "Missing linked Runner ABI symbol $symbol in $app/Runner" >&2
-                grep -E 'usque_macos_' "$SYMBOL_FILE" | head -n 40 || true
-                exit 1
-              fi
-            done
-            echo "Verified Rust identity ABI in Runner for $app"
-          done
+          python3 - <<'PY'
+          import os
+          import plistlib
+          from pathlib import Path
+
+          # Rust ABI definitions are checked in each archive above, while the
+          # successful Xcode links prove the direct, non-weak Swift C imports
+          # resolved. Inspect bundle metadata here rather than relying on a
+          # final Mach-O symbol table that may omit local or stripped symbols.
+          app_paths = (
+              Path("apps/usque_gui/build/ios/iphonesimulator/Runner.app"),
+              Path("apps/usque_gui/build/ios/iphoneos/Runner.app"),
+          )
+          for app in app_paths:
+              app_executable = app / "Runner"
+              extension = app / "PlugIns/PacketTunnel.appex"
+              extension_info = plistlib.loads((extension / "Info.plist").read_bytes())
+              extension_executable = extension / str(extension_info.get("CFBundleExecutable", ""))
+              if not app_executable.is_file() or not os.access(app_executable, os.X_OK):
+                  raise SystemExit(f"Missing runnable Runner binary in {app}")
+              if extension_info.get("CFBundleIdentifier") != "io.github.georgexie2333.usque.PacketTunnel":
+                  raise SystemExit(f"Unexpected Packet Tunnel bundle identifier in {extension}")
+              if extension_info.get("NSExtension", {}).get("NSExtensionPointIdentifier") != "com.apple.networkextension.packet-tunnel":
+                  raise SystemExit(f"Unexpected Network Extension point in {extension}")
+              if not extension_executable.is_file() or not os.access(extension_executable, os.X_OK):
+                  raise SystemExit(f"Missing runnable Packet Tunnel binary in {extension}")
+              print(f"Verified embedded Packet Tunnel extension in {app}")
+          PY
 
       - name: Upload unsigned build checks (not an installable IPA)
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

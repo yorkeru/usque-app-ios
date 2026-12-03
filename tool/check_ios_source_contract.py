@@ -122,6 +122,7 @@ def main() -> int:
     profile_adapter = (ROOT / "crates/usque-macos-runtime/src/ios_profile.rs").read_text()
     runtime_ffi = (ROOT / "crates/usque-macos-runtime/src/ffi.rs").read_text()
     runtime_header = (ROOT / "crates/usque-macos-runtime/include/usque_macos_runtime.h").read_text()
+    packet_bridge_header = (IOS / "PacketTunnel/PacketTunnel-Bridging-Header.h").read_text()
     project = (IOS / "Runner.xcodeproj/project.pbxproj").read_text()
     docs = (ROOT / "docs/IOS_PORT.md").read_text()
     workflow = (ROOT / ".github/workflows/ios.yml").read_text()
@@ -523,24 +524,40 @@ def main() -> int:
         "iOS Rust build must create and verify a universal simulator archive",
     )
     require(
-        workflow.count("_usque_macos_ios_session_configuration_json") >= 2
+        workflow.count("_usque_macos_ios_session_configuration_json") >= 1
         and all(
             symbol in workflow
             for symbol in (
+                "_usque_macos_protocol_version",
+                "_usque_macos_runtime_create_with_broker",
                 "_usque_macos_runtime_command",
                 "_usque_macos_runtime_snapshot",
+                "_usque_macos_runtime_send_session_packet",
+                "_usque_macos_runtime_receive_packet",
                 "_usque_macos_runtime_destroy",
+                "_usque_macos_register_ios_consumer_identity",
+                "_usque_macos_validate_warp_identity",
+                "_usque_macos_ios_session_configuration_json",
             )
-        ),
-        "iOS CI must verify the profile-conversion ABI in Rust archives and linked Runner builds",
+        )
+        and '"$LLVM_NM" -g --defined-only "$archive" > "$SYMBOL_FILE"' in workflow
+        and "usque_macos_runtime_create_with_broker(" in provider
+        and "usque_ios_runtime_send_session_packet(" in bridge
+        and "usque_macos_runtime_send_session_packet(" in packet_bridge_header
+        and "usque_macos_runtime_receive_packet(" in packet_bridge_header
+        and "usque_macos_ios_session_configuration_json(" in engine
+        and "usque_macos_register_ios_consumer_identity(" in engine,
+        "iOS CI must verify Rust ABI archive definitions and their direct native call sites",
     )
     require(
         "llvm-tools-preview" in workflow
         and '"$LLVM_NM" -g --defined-only "$archive" > "$SYMBOL_FILE"' in workflow
-        and '"$LLVM_NM" --defined-only "$extension/PacketTunnel" > "$SYMBOL_FILE"' in workflow
-        and '"$LLVM_NM" --defined-only "$app/Runner" > "$SYMBOL_FILE"' in workflow
-        and 'grep -Fq "$symbol" "$SYMBOL_FILE"' in workflow,
-        "iOS CI must verify Rust ABI definitions in archives and linked binaries without pipefail truncation",
+        and "Verify Packet Tunnel extension bundles are embedded" in workflow
+        and "NSExtensionPointIdentifier" in workflow
+        and '"$LLVM_NM" --defined-only "$extension/PacketTunnel"' not in workflow
+        and '"$LLVM_NM" --defined-only "$app/Runner"' not in workflow
+        and "-undefined dynamic_lookup" not in project,
+        "iOS CI must verify Rust archives, strict Xcode link resolution, and embedded app/extension bundles",
     )
     require(
         "flutter build ios --simulator --debug --no-pub" in workflow
