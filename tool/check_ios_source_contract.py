@@ -498,6 +498,11 @@ def main() -> int:
         "Runner and Packet Tunnel targets must link the Rust static library",
     )
     require(
+        project.count('"USQUE_RUST_ARCHIVE[sdk=iphonesimulator*]" =') == 6
+        and not re.search(r"(?m)^\s*[A-Za-z_][A-Za-z0-9_]*\[sdk=[^]]+\]\s*=", project),
+        "all SDK-qualified Xcode build setting keys must be quoted in the OpenStep project file",
+    )
+    require(
         workflow.count("_usque_macos_ios_session_configuration_json") >= 2,
         "iOS CI must verify the profile-conversion ABI in Rust archives and linked Runner builds",
     )
@@ -511,6 +516,10 @@ def main() -> int:
         "flutter build ios --simulator --debug --no-pub" in workflow
         and "flutter build ios --release --no-codesign --no-pub" in workflow,
         "iOS CI must use debug mode for simulator builds and release mode for device builds",
+    )
+    require(
+        "plutil -lint apps/usque_gui/ios/Runner.xcodeproj/project.pbxproj" in workflow,
+        "iOS CI must lint the Xcode OpenStep project before expensive build steps",
     )
     require(
         'PROVISIONING_PROFILE_SPECIFIER = "$(IOS_APP_PROFILE_NAME)";' in project

@@ -81,6 +81,9 @@ jobs:
       - name: Verify iOS runtime bridge and conservative readiness contract
         run: python3 tool/check_ios_source_contract.py
 
+      - name: Validate Xcode project property-list syntax
+        run: plutil -lint apps/usque_gui/ios/Runner.xcodeproj/project.pbxproj
+
       - name: Test Xcode target source assignments
         run: python3 -m unittest -v tool/test_check_ios_source_contract.py
 
