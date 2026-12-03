@@ -7,6 +7,7 @@ pub mod controller;
 pub mod credential_rpc;
 pub mod credentials;
 pub mod ffi;
+pub mod ios_profile;
 pub mod policy;
 pub mod protocol;
 

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:usque/core/frontend_presentation.dart';
@@ -91,6 +92,24 @@ void main() {
     final client = MethodChannelEngineClient();
     await client.reconfigureActiveProfile(UsqueProfile.defaultProfile());
     expect(calls, <String>['reconfigureActiveProfile']);
+  });
+
+  test('iOS connect sends only the native profile identifier', () async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    const channel = MethodChannel('io.github.georgexie2333.usque/engine');
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (MethodCall call) async {
+          expect(call.method, 'connect');
+          expect(call.arguments, {'profile_id': UsqueProfile.defaultProfileId});
+          return const <Object?, Object?>{'phase': 'disconnected'};
+        });
+    addTearDown(() {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, null);
+    });
+
+    await MethodChannelEngineClient().connect(UsqueProfile.defaultProfile());
   });
 
   test(

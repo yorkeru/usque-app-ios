@@ -4,8 +4,7 @@
 from __future__ import annotations
 
 import unittest
-from copy import deepcopy
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 
 from verify_ios_signing_profiles import (
     APP_GROUP,
@@ -39,7 +38,9 @@ def profile(bundle_id: str = APP_BUNDLE, *, ad_hoc: bool = False) -> dict:
 
 
 class SigningProfileTests(unittest.TestCase):
-    def validate(self, value: dict, *, method: str = "app-store-connect", bundle: str = APP_BUNDLE) -> None:
+    def validate(
+        self, value: dict, *, method: str = "app-store-connect", bundle: str = APP_BUNDLE
+    ) -> None:
         validate_profile(
             value,
             team_id=TEAM_ID,

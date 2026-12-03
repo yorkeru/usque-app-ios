@@ -7,10 +7,12 @@ void main() {
     debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
     addTearDown(() => debugDefaultTargetPlatformOverride = null);
 
-    final frontends = UsqueProfile.defaultProfile().frontends;
+    final profile = UsqueProfile.defaultProfile();
+    final frontends = profile.frontends;
 
     expect(frontends.tunnel, isTrue);
     expect(frontends.socks5, isFalse);
     expect(frontends.http, isFalse);
+    expect(profile.endpointSelection, EndpointSelection.custom);
   });
 }

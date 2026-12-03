@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:ui';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 import '../models/app_models.dart';
@@ -1010,10 +1010,13 @@ class MethodChannelEngineClient
 
   @override
   Future<EngineSnapshot> connect(UsqueProfile profile) async {
-    final result = await _invoke<Map<Object?, Object?>>('connect', {
-      ...profile.toMap(),
-      if (_continuousConnection) 'continuous': true,
-    });
+    final arguments = defaultTargetPlatform == TargetPlatform.iOS
+        ? <String, Object?>{'profile_id': profile.id}
+        : <String, Object?>{
+            ...profile.toMap(),
+            if (_continuousConnection) 'continuous': true,
+          };
+    final result = await _invoke<Map<Object?, Object?>>('connect', arguments);
     return _snapshotFromMap(result);
   }
 

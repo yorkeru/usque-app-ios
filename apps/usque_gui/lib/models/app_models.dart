@@ -985,6 +985,9 @@ class UsqueProfile {
     return UsqueProfile(
       id: defaultProfileId,
       name: 'Default',
+      endpointSelection: platform == TargetPlatform.iOS
+          ? EndpointSelection.custom
+          : EndpointSelection.automatic,
       frontends: switch (platform) {
         TargetPlatform.android => const FrontendSettings.androidDefault(),
         TargetPlatform.iOS => const FrontendSettings.iosDefault(),

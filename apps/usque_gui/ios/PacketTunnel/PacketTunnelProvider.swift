@@ -714,6 +714,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
       let warpIdentity = credentials["warp_identity"] as? String,
       !warpIdentity.isEmpty,
       warpIdentity.utf8.count <= 32 * 1024,
+      validWarpIdentity(warpIdentity),
       isNull(credentials["chain"]),
       isNull(profile["chain_exit"]),
       let vpnGate = profile["vpn_gate"] as? [String: Any],
@@ -750,6 +751,16 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
       endpointPort: UInt16(port),
       preferredRemoteAddress: preferred
     )
+  }
+
+  private static func validWarpIdentity(_ value: String) -> Bool {
+    var data = Data(value.utf8)
+    defer { data.resetBytes(in: 0..<data.count) }
+    guard !data.isEmpty, data.count <= 32 * 1024 else { return false }
+    return data.withUnsafeBytes { raw -> Bool in
+      let bytes = raw.bindMemory(to: UInt8.self)
+      return usque_macos_validate_warp_identity(bytes.baseAddress, data.count) == 0
+    }
   }
 
   private static func socketAddressTarget(_ value: String) -> IOSSocketTarget? {

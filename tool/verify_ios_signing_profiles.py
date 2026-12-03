@@ -48,9 +48,7 @@ def validate_profile(
     if not isinstance(prefixes, list) or not isinstance(application_id, str):
         raise ProfileError(f"{label} profile has no explicit application identifier")
     allowed_ids = {
-        f"{prefix.rstrip('.')}.{bundle_id}"
-        for prefix in prefixes
-        if isinstance(prefix, str)
+        f"{prefix.rstrip('.')}.{bundle_id}" for prefix in prefixes if isinstance(prefix, str)
     }
     if "*" in application_id or application_id not in allowed_ids:
         raise ProfileError(f"{label} profile does not match the explicit Bundle ID")
@@ -59,7 +57,10 @@ def validate_profile(
         raise ProfileError(f"{label} profile Team ID entitlement does not match")
 
     network_extensions = entitlements.get("com.apple.developer.networking.networkextension", [])
-    if not isinstance(network_extensions, list) or "packet-tunnel-provider" not in network_extensions:
+    if (
+        not isinstance(network_extensions, list)
+        or "packet-tunnel-provider" not in network_extensions
+    ):
         raise ProfileError(f"{label} profile lacks Packet Tunnel Provider capability")
 
     groups = entitlements.get("com.apple.security.application-groups", [])
@@ -73,9 +74,7 @@ def validate_profile(
         if isinstance(prefix, str)
     }
     team_wildcard_groups = {
-        prefix.rstrip(".") + ".*"
-        for prefix in prefixes
-        if isinstance(prefix, str)
+        prefix.rstrip(".") + ".*" for prefix in prefixes if isinstance(prefix, str)
     }
     if not isinstance(keychain_groups, list) or not (
         expected_keychain_groups | team_wildcard_groups
@@ -144,7 +143,9 @@ def main(argv: list[str] | None = None) -> int:
         print(f"iOS signing profile check failed: {error}", file=sys.stderr)
         return 1
 
-    print("Signing profiles match the Team ID, explicit Bundle IDs, iOS distribution method, Packet Tunnel capability, App Group, and shared Keychain group.")
+    print(
+        "Signing profiles match the Team ID, explicit Bundle IDs, iOS distribution method, Packet Tunnel capability, App Group, and shared Keychain group."
+    )
     return 0
 
 

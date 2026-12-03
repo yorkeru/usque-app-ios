@@ -60,6 +60,7 @@ jobs:
           test "$(git -C "$FLUTTER_ROOT" rev-parse HEAD)" = "$FLUTTER_COMMIT"
           echo "FLUTTER_ROOT=$FLUTTER_ROOT" >> "$GITHUB_ENV"
           echo "$FLUTTER_ROOT/bin" >> "$GITHUB_PATH"
+          export PATH="$FLUTTER_ROOT/bin:$PATH"
           flutter --version
 
       - name: Install pinned Rust toolchain
@@ -102,6 +103,7 @@ jobs:
               _usque_macos_runtime_receive_packet \
               _usque_macos_register_ios_consumer_identity \
               _usque_macos_validate_warp_identity \
+              _usque_macos_ios_session_configuration_json \
               _usque_macos_buffer_free; do
               if ! nm -gU "$archive" | grep -Fq "$symbol"; then
                 echo "Missing Rust ABI export $symbol in $archive" >&2
@@ -142,7 +144,8 @@ jobs:
             echo "Verified Rust-linked extension in $app"
             for symbol in \
               _usque_macos_register_ios_consumer_identity \
-              _usque_macos_validate_warp_identity; do
+              _usque_macos_validate_warp_identity \
+              _usque_macos_ios_session_configuration_json; do
               if ! nm -gU "$app/Runner" | grep -Fq "$symbol"; then
                 echo "Missing linked Runner ABI symbol $symbol in $app/Runner" >&2
                 exit 1
@@ -195,6 +198,7 @@ jobs:
           test "$(git -C "$FLUTTER_ROOT" rev-parse HEAD)" = "$FLUTTER_COMMIT"
           echo "FLUTTER_ROOT=$FLUTTER_ROOT" >> "$GITHUB_ENV"
           echo "$FLUTTER_ROOT/bin" >> "$GITHUB_PATH"
+          export PATH="$FLUTTER_ROOT/bin:$PATH"
           flutter --version
 
       - name: Build Rust static libraries for the signed IPA job

@@ -13,7 +13,9 @@ final class IOSVPNControlPlane: NSObject, FlutterPlugin {
   private static let displayName = "Usque VPN"
   private static let startOptionKey = "runtime_start_envelope"
   private static let maximumStartEnvelopeBytes = 2 * 1024 * 1024
-  private static let runtimeActivationAllowed = false
+  // Keep the final activation gate closed until signed-device route and leak
+  // validation has passed. The native lifecycle below is wired and testable.
+  static let runtimeActivationAllowed = false
 
   static func register(with registrar: FlutterPluginRegistrar) {
     let channel = FlutterMethodChannel(
@@ -38,7 +40,7 @@ final class IOSVPNControlPlane: NSObject, FlutterPlugin {
     }
   }
 
-  private func status(_ result: @escaping FlutterResult) {
+  func status(_ result: @escaping FlutterResult) {
     loadManager { manager, error in
       if let error {
         Self.fail(result, error)
@@ -64,7 +66,7 @@ final class IOSVPNControlPlane: NSObject, FlutterPlugin {
     }
   }
 
-  private func prepare(_ result: @escaping FlutterResult) {
+  func prepare(_ result: @escaping FlutterResult) {
     guard #available(iOS 14.0, *) else {
       result(Self.flutterError(
         code: "IOS_FULL_TUNNEL_UNAVAILABLE",
@@ -142,6 +144,24 @@ final class IOSVPNControlPlane: NSObject, FlutterPlugin {
       return
     }
 
+    start(envelopeData: envelope, result: result)
+  }
+
+  func start(envelopeData: Data, result: @escaping FlutterResult) {
+    guard Self.runtimeActivationAllowed else {
+      result(Self.flutterError(
+        code: "IOS_RUNTIME_UNVERIFIED",
+        message: "iOS VPN activation is disabled until signed-device traffic and leak validation is complete."
+      ))
+      return
+    }
+    guard Self.validateStartEnvelope(envelopeData) else {
+      result(Self.flutterError(
+        code: "IOS_VPN_START_REQUEST_INVALID",
+        message: "A restricted, one-time iOS VPN start envelope is required."
+      ))
+      return
+    }
     loadManager { manager, error in
       if let error {
         Self.fail(result, error)
@@ -176,7 +196,7 @@ final class IOSVPNControlPlane: NSObject, FlutterPlugin {
       }
 
       do {
-        try session.startVPNTunnel(options: [Self.startOptionKey: envelope as NSData])
+        try session.startVPNTunnel(options: [Self.startOptionKey: envelopeData as NSData])
         result(Self.statusMap(manager, requestAccepted: true))
       } catch {
         Self.fail(result, error)
@@ -184,7 +204,7 @@ final class IOSVPNControlPlane: NSObject, FlutterPlugin {
     }
   }
 
-  private func stop(_ result: @escaping FlutterResult) {
+  func stop(_ result: @escaping FlutterResult) {
     loadManager { manager, error in
       if let error {
         Self.fail(result, error)
@@ -303,6 +323,11 @@ final class IOSVPNControlPlane: NSObject, FlutterPlugin {
 
   private static func validateStartEnvelope(_ string: String) -> Data? {
     let data = Data(string.utf8)
+    guard validateStartEnvelope(data) else { return nil }
+    return data
+  }
+
+  private static func validateStartEnvelope(_ data: Data) -> Bool {
     guard !data.isEmpty, data.count <= maximumStartEnvelopeBytes,
       let root = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
       integer(root["version"]) == 1,
@@ -316,8 +341,8 @@ final class IOSVPNControlPlane: NSObject, FlutterPlugin {
       positiveInteger(session["network_generation"]) != nil,
       let command = root["command"] as? [String: Any],
       command["type"] as? String == "start"
-    else { return nil }
-    return data
+    else { return false }
+    return true
   }
 
   private static func sanitizedProviderSnapshot(_ value: [String: Any]) -> [String: Any]? {

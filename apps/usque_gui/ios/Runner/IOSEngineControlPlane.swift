@@ -3,19 +3,25 @@ import Foundation
 import NetworkExtension
 import Security
 
-/// Main-app engine bridge. iOS VPN activation is intentionally unavailable until
-/// signed-device route and traffic-leak validation is complete.
+/// Main-app engine bridge. The Network Extension lifecycle is wired, but VPN
+/// activation remains gated until signed-device route/leak validation passes.
 final class IOSEngineControlPlane: NSObject, FlutterPlugin, FlutterStreamHandler {
   private static let channelName = "io.github.georgexie2333.usque/engine"
   private static let eventChannelName = "io.github.georgexie2333.usque/engine_events"
   private static let extensionBundleIdentifier = "io.github.georgexie2333.usque.PacketTunnel"
   private static let profileKey = "io.github.georgexie2333.usque.engine.profiles.v1"
   private static let activeProfileKey = "io.github.georgexie2333.usque.engine.active-profile.v1"
+  private static let runtimeProfileKey = "io.github.georgexie2333.usque.engine.runtime-profile.v1"
   private static let identityService = "io.github.georgexie2333.usque.warp-identities"
   private static let defaults = UserDefaults(suiteName: "group.io.github.georgexie2333.usque")!
 
   private var eventSink: FlutterEventSink?
   private var eventTimer: Timer?
+  private let lifecycleStateQueue = DispatchQueue(
+    label: "io.github.georgexie2333.usque.engine.lifecycle"
+  )
+  private var pendingLifecycleOperations: [() -> Void] = []
+  private var lifecycleOperationInFlight = false
 
   static func register(with registrar: FlutterPluginRegistrar) {
     let instance = IOSEngineControlPlane()
@@ -31,11 +37,24 @@ final class IOSEngineControlPlane: NSObject, FlutterPlugin, FlutterStreamHandler
       result(Self.capabilities)
     case "snapshot":
       snapshot(result)
-    case "connect", "retry":
-      // This bridge never requests a provider start.
-      result(FlutterError(code: "IOS_RUNTIME_UNVERIFIED", message: "iOS VPN connection is disabled until route and traffic-leak validation is complete.", details: nil))
+    case "connect":
+      enqueueLifecycleOperation {
+        self.connect(call.arguments) { value in
+          self.completeLifecycleOperation(value, result: result)
+        }
+      }
+    case "retry":
+      enqueueLifecycleOperation {
+        self.retry { value in
+          self.completeLifecycleOperation(value, result: result)
+        }
+      }
     case "disconnect":
-      disconnect(result)
+      enqueueLifecycleOperation {
+        self.disconnect { value in
+          self.completeLifecycleOperation(value, result: result)
+        }
+      }
     case "importLegacyProfiles":
       importProfiles(call.arguments, result: result)
     case "upsertProfile":
@@ -95,6 +114,34 @@ final class IOSEngineControlPlane: NSObject, FlutterPlugin, FlutterStreamHandler
     return nil
   }
 
+  private func enqueueLifecycleOperation(_ operation: @escaping () -> Void) {
+    lifecycleStateQueue.async {
+      self.pendingLifecycleOperations.append(operation)
+      self.startNextLifecycleOperation()
+    }
+  }
+
+  private func startNextLifecycleOperation() {
+    guard !lifecycleOperationInFlight, !pendingLifecycleOperations.isEmpty else { return }
+    lifecycleOperationInFlight = true
+    let operation = pendingLifecycleOperations.removeFirst()
+    operation()
+  }
+
+  private func finishLifecycleOperation() {
+    lifecycleStateQueue.async {
+      self.lifecycleOperationInFlight = false
+      self.startNextLifecycleOperation()
+    }
+  }
+
+  private func completeLifecycleOperation(_ value: Any?, result: @escaping FlutterResult) {
+    DispatchQueue.main.async {
+      result(value)
+      self.finishLifecycleOperation()
+    }
+  }
+
   private static let capabilities: [String: Any] = [
     "vpn": false, "system_proxy": false, "vpn_gate_tcp": false,
     "chain_profile_import": false, "chain_openvpn_udp": false, "chain_wireguard": false,
@@ -120,105 +167,390 @@ final class IOSEngineControlPlane: NSObject, FlutterPlugin, FlutterStreamHandler
   ]
 
   private func snapshot(_ completion: @escaping (Any) -> Void) {
-    NETunnelProviderManager.loadAllFromPreferences { managers, error in
-      if error != nil {
-        let unavailable: [String: Any] = [
-          "phase": "error",
-          "error_code": "IOS_NETWORK_EXTENSION_STATUS_UNAVAILABLE",
-          "error_retryable": true,
-          "warning": "The system VPN state could not be read.",
-          "frontends": [["kind": "tunnel", "phase": "error",
-                         "error_code": "IOS_NETWORK_EXTENSION_STATUS_UNAVAILABLE"]],
-          "active_listeners": [String](), "platform_lockdown": false,
-          "always_on": false, "ios_system_status": "unknown",
-          "ios_runtime_unverified": true, "production_capable": false,
-        ]
-        DispatchQueue.main.async { completion(unavailable) }
-        return
+    IOSVPNControlPlane().status { value in
+      DispatchQueue.main.async {
+        if let error = value as? FlutterError {
+          completion(Self.unavailableSnapshot(error.code))
+        } else {
+          completion(Self.engineSnapshot(from: value))
+        }
       }
-      let manager = managers?.first { candidate in
-        (candidate.protocolConfiguration as? NETunnelProviderProtocol)?.providerBundleIdentifier == Self.extensionBundleIdentifier
-      }
-      let systemStatus = manager?.connection.status ?? .invalid
-      let statusName: String
-      switch systemStatus {
-      case .invalid: statusName = "invalid"
-      case .disconnected: statusName = "disconnected"
-      case .connecting: statusName = "connecting"
-      case .connected: statusName = "connected"
-      case .reasserting: statusName = "reasserting"
-      case .disconnecting: statusName = "disconnecting"
-      @unknown default: statusName = "unknown"
-      }
-
-      // Even when iOS reports connected, the current provider is not certified.
-      // Never map that operating-system observation to a Flutter connected phase.
-      let observedActive = [.connected, .connecting, .reasserting, .disconnecting].contains(systemStatus)
-      let phase = observedActive ? "error" : "disconnected"
-      let errorCode: Any = observedActive ? "IOS_RUNTIME_UNVERIFIED" : NSNull()
-      let snapshot: [String: Any] = [
-        "phase": phase,
-        "error_code": errorCode,
-        "error_retryable": false,
-        "warning": observedActive ? "System tunnel state is unverified; production capability is false." : NSNull(),
-        "frontends": [["kind": "tunnel", "phase": observedActive ? "error" : "disabled", "error_code": errorCode]],
-        "active_listeners": [String](), "platform_lockdown": false, "always_on": false,
-        "ios_system_status": statusName,
-        "ios_runtime_unverified": true,
-        "production_capable": false,
-      ]
-      DispatchQueue.main.async { completion(snapshot) }
     }
   }
 
   private func disconnect(_ result: @escaping FlutterResult) {
-    NETunnelProviderManager.loadAllFromPreferences { managers, error in
-      if error != nil {
-        self.snapshot { result($0) }
-        return
+    IOSVPNControlPlane().stop { value in
+      if let error = value as? FlutterError {
+        result(error)
+      } else {
+        let status = (value as? [String: Any])?["status"] as? String
+        if status == "disconnected" || status == "invalid" {
+          Self.defaults.removeObject(forKey: Self.runtimeProfileKey)
+        }
+        result(Self.engineSnapshot(from: value))
       }
-      let manager = managers?.first { candidate in
-        (candidate.protocolConfiguration as? NETunnelProviderProtocol)?.providerBundleIdentifier == Self.extensionBundleIdentifier
-      }
-      guard let manager else {
-        self.snapshot { result($0) }
-        return
-      }
-      manager.connection.stopVPNTunnel()
-      self.waitForDisconnect(remainingChecks: 50, result: result)
     }
   }
 
-  private func waitForDisconnect(
-    remainingChecks: Int,
-    result: @escaping FlutterResult
-  ) {
-    NETunnelProviderManager.loadAllFromPreferences { managers, error in
-      if error != nil {
-        self.snapshot { result($0) }
+  private func connect(_ arguments: Any?, result: @escaping FlutterResult) {
+    guard IOSVPNControlPlane.runtimeActivationAllowed else {
+      result(Self.runtimeUnverifiedError)
+      return
+    }
+    guard let args = arguments as? [String: Any],
+      Set(args.keys) == Set(["profile_id"]),
+      let profileID = args["profile_id"] as? String,
+      UUID(uuidString: profileID) != nil,
+      let profile = Self.loadProfiles().first(where: {
+        ($0["id"] as? String) == profileID.lowercased()
+      })
+    else {
+      result(Self.flutterError(
+        code: "CONFIGURATION_INVALID",
+        message: "The selected iOS profile is unavailable."
+      ))
+      return
+    }
+
+    let control = IOSVPNControlPlane()
+    control.status { current in
+      if let error = current as? FlutterError {
+        result(error)
         return
       }
-      let manager = managers?.first { candidate in
-        (candidate.protocolConfiguration as? NETunnelProviderProtocol)?.providerBundleIdentifier == Self.extensionBundleIdentifier
-      }
-      let status = manager?.connection.status ?? .invalid
-      if status == .disconnected || status == .invalid {
-        self.snapshot { result($0) }
-        return
-      }
-      guard remainingChecks > 0 else {
-        self.snapshot { value in
-          var snapshot = value as? [String: Any] ?? [:]
-          snapshot["phase"] = "error"
-          snapshot["error_code"] = "IOS_VPN_STOP_INCOMPLETE"
-          snapshot["error_retryable"] = true
-          snapshot["warning"] = "The system VPN has not completed disconnection."
-          DispatchQueue.main.async { result(snapshot) }
+      let systemStatus = (current as? [String: Any])?["status"] as? String
+      if let systemStatus,
+        ["connecting", "connected", "reasserting", "disconnecting"].contains(systemStatus)
+      {
+        let runningProfileID = Self.defaults.string(forKey: Self.runtimeProfileKey)
+        if runningProfileID == profileID.lowercased() {
+          result(Self.engineSnapshot(from: current))
+          return
+        }
+        control.stop { stopped in
+          if let error = stopped as? FlutterError {
+            result(error)
+            return
+          }
+          let stoppedStatus = (stopped as? [String: Any])?["status"] as? String
+          guard stoppedStatus == "disconnected" || stoppedStatus == "invalid" else {
+            result(Self.flutterError(
+              code: "IOS_VPN_STOP_INCOMPLETE",
+              message: "iOS did not confirm that the previous VPN disconnected."
+            ))
+            return
+          }
+          Self.defaults.removeObject(forKey: Self.runtimeProfileKey)
+          self.startProfile(profile: profile, result: result)
         }
         return
       }
-      DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(200)) {
-        self.waitForDisconnect(remainingChecks: remainingChecks - 1, result: result)
+      self.startProfile(profile: profile, result: result)
+    }
+  }
+
+  private func startProfile(profile: [String: Any], result: @escaping FlutterResult) {
+    if let profileID = profile["id"] as? String {
+      Self.defaults.set(profileID.lowercased(), forKey: Self.activeProfileKey)
+    }
+    prepareAndStart(profile: profile, result: result)
+  }
+
+  private func retry(_ result: @escaping FlutterResult) {
+    guard IOSVPNControlPlane.runtimeActivationAllowed else {
+      result(Self.runtimeUnverifiedError)
+      return
+    }
+    guard let activeID = Self.defaults.string(forKey: Self.activeProfileKey),
+      UUID(uuidString: activeID) != nil
+    else {
+      result(Self.flutterError(
+        code: "CONFIGURATION_INVALID",
+        message: "The active iOS profile is unavailable."
+      ))
+      return
+    }
+    IOSVPNControlPlane().stop { stopped in
+      if let error = stopped as? FlutterError {
+        result(error)
+        return
+      }
+      self.connect(["profile_id": activeID], result: result)
+    }
+  }
+
+  private func prepareAndStart(
+    profile: [String: Any],
+    result: @escaping FlutterResult
+  ) {
+    var envelope: Data
+    do {
+      envelope = try makeStartEnvelope(profile: profile)
+    } catch let error as StartEnvelopeError {
+      result(Self.flutterError(code: error.code, message: error.message))
+      return
+    } catch {
+      result(Self.flutterError(
+        code: "IOS_VPN_START_REQUEST_INVALID",
+        message: "The iOS VPN start request could not be prepared."
+      ))
+      return
+    }
+
+    let control = IOSVPNControlPlane()
+    control.prepare { prepared in
+      if let error = prepared as? FlutterError {
+        envelope.resetBytes(in: 0..<envelope.count)
+        result(error)
+        return
+      }
+      guard let state = prepared as? [String: Any],
+        state["configured"] as? Bool == true,
+        state["enabled"] as? Bool == true
+      else {
+        envelope.resetBytes(in: 0..<envelope.count)
+        result(Self.flutterError(
+          code: "IOS_VPN_NOT_CONFIGURED",
+          message: "The iOS VPN configuration was not confirmed."
+        ))
+        return
+      }
+      control.start(envelopeData: envelope) { started in
+        envelope.resetBytes(in: 0..<envelope.count)
+        if let error = started as? FlutterError {
+          result(error)
+        } else {
+          let startStatus = started as? [String: Any]
+          if startStatus?["request_accepted"] as? Bool == true,
+            let profileID = profile["id"] as? String
+          {
+            Self.defaults.set(profileID.lowercased(), forKey: Self.runtimeProfileKey)
+          }
+          result(Self.engineSnapshot(from: started))
+        }
+      }
+    }
+  }
+
+  private func makeStartEnvelope(profile: [String: Any]) throws -> Data {
+    guard let profileID = profile["id"] as? String,
+      UUID(uuidString: profileID) != nil
+    else { throw StartEnvelopeError.invalidProfile }
+    let configuration = try runtimeConfiguration(profile: profile)
+    guard var identity = readIdentity(profileID: profileID) else {
+      throw StartEnvelopeError.identityMissing
+    }
+    defer { identity.resetBytes(in: 0..<identity.count) }
+    let identityStatus = identity.withUnsafeBytes { raw -> Int32 in
+      let bytes = raw.bindMemory(to: UInt8.self)
+      return usque_macos_validate_warp_identity(bytes.baseAddress, identity.count)
+    }
+    guard identityStatus == 0,
+      var quotedIdentity = Self.jsonString(identity),
+      !quotedIdentity.isEmpty
+    else { throw StartEnvelopeError.identityInvalid }
+    defer { quotedIdentity.resetBytes(in: 0..<quotedIdentity.count) }
+
+    let operation = UUID().uuidString.lowercased()
+    let session = UUID().uuidString.lowercased()
+    var envelope = Data(
+      "{\"version\":1,\"operation_id\":\"\(operation)\",\"session\":{\"session_id\":\"\(session)\",\"config_revision\":1,\"network_generation\":1},\"command\":{\"type\":\"start\",\"configuration\":".utf8
+    )
+    envelope.append(configuration)
+    envelope.append(Data(",\"credentials\":{\"warp_identity\":".utf8))
+    envelope.append(quotedIdentity)
+    envelope.append(Data(",\"chain\":null}}}".utf8))
+    guard envelope.count <= 2 * 1024 * 1024 else {
+      envelope.resetBytes(in: 0..<envelope.count)
+      throw StartEnvelopeError.invalidProfile
+    }
+    return envelope
+  }
+
+  private func runtimeConfiguration(profile: [String: Any]) throws -> Data {
+    guard JSONSerialization.isValidJSONObject(profile),
+      let profileData = try? JSONSerialization.data(withJSONObject: profile, options: [.sortedKeys]),
+      let container = FileManager.default.containerURL(
+        forSecurityApplicationGroupIdentifier: "group.io.github.georgexie2333.usque"
+      )
+    else { throw StartEnvelopeError.invalidProfile }
+    let cacheDirectory = container.appendingPathComponent("ios-geo-cache", isDirectory: true)
+    do {
+      try FileManager.default.createDirectory(
+        at: cacheDirectory,
+        withIntermediateDirectories: true
+      )
+    } catch {
+      throw StartEnvelopeError.configurationUnavailable
+    }
+    let pathData = Data(cacheDirectory.path.utf8)
+    var output = UsqueMacosBuffer(data: nil, len: 0)
+    let status = profileData.withUnsafeBytes { profileRaw -> Int32 in
+      pathData.withUnsafeBytes { pathRaw -> Int32 in
+        let profileBytes = profileRaw.bindMemory(to: UInt8.self)
+        let pathBytes = pathRaw.bindMemory(to: UInt8.self)
+        return usque_macos_ios_session_configuration_json(
+          profileBytes.baseAddress,
+          profileData.count,
+          pathBytes.baseAddress,
+          pathData.count,
+          &output
+        )
+      }
+    }
+    defer { if output.data != nil { usque_macos_buffer_free(output) } }
+    guard status == 0, let pointer = output.data, output.len > 0,
+      output.len <= 256 * 1024
+    else {
+      throw status == -2 ? StartEnvelopeError.unsupportedProfile : StartEnvelopeError.invalidProfile
+    }
+    return Data(bytes: pointer, count: output.len)
+  }
+
+  private func readIdentity(profileID: String) -> Data? {
+    guard let accessGroup = Self.keychainAccessGroup else { return nil }
+    let query: [String: Any] = [
+      kSecClass as String: kSecClassGenericPassword,
+      kSecAttrService as String: Self.identityService,
+      kSecAttrAccount as String: profileID.lowercased(),
+      kSecAttrAccessGroup as String: accessGroup,
+      kSecReturnData as String: true,
+      kSecMatchLimit as String: kSecMatchLimitOne,
+    ]
+    var item: CFTypeRef?
+    guard SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess,
+      let data = item as? Data,
+      !data.isEmpty,
+      data.count <= 32 * 1024
+    else { return nil }
+    item = nil
+    return data
+  }
+
+  private static func jsonString(_ value: Data) -> Data? {
+    guard !value.isEmpty, value.count <= 32 * 1024 else { return nil }
+    var output = Data([0x22])
+    let hex = Array("0123456789abcdef".utf8)
+    for byte in value {
+      switch byte {
+      case 0x22, 0x5c:
+        output.append(0x5c)
+        output.append(byte)
+      case 0x00..<0x20:
+        output.append(contentsOf: [0x5c, 0x75, 0x30, 0x30, hex[Int(byte >> 4)], hex[Int(byte & 0x0f)]])
+      default:
+        output.append(byte)
+      }
+    }
+    output.append(0x22)
+    return output
+  }
+
+  private static let runtimeUnverifiedError = FlutterError(
+    code: "IOS_RUNTIME_UNVERIFIED",
+    message: "iOS VPN activation is disabled until signed-device traffic and leak validation is complete.",
+    details: nil
+  )
+
+  private static func unavailableSnapshot(_ code: String) -> [String: Any] {
+    [
+      "phase": "error",
+      "error_code": code,
+      "error_retryable": true,
+      "warning": "The iOS Network Extension status could not be read.",
+      "frontends": [["kind": "tunnel", "phase": "error", "error_code": code]],
+      "active_listeners": [String](),
+      "platform_lockdown": false,
+      "always_on": false,
+      "ios_system_status": "unknown",
+      "ios_runtime_unverified": true,
+      "production_capable": false,
+    ]
+  }
+
+  private static func engineSnapshot(from value: Any) -> [String: Any] {
+    guard let status = value as? [String: Any],
+      let systemStatus = status["status"] as? String
+    else { return unavailableSnapshot("IOS_NETWORK_EXTENSION_STATUS_INVALID") }
+    let runtime = status["provider_snapshot"] as? [String: Any]
+    let phase: String
+    let frontendPhase: String
+    let errorCode: Any
+    switch systemStatus {
+    case "connecting":
+      phase = "preparing"
+      frontendPhase = "preparing"
+      errorCode = NSNull()
+    case "reasserting":
+      phase = "reconnecting"
+      frontendPhase = "reconnecting"
+      errorCode = NSNull()
+    case "disconnecting":
+      phase = "disconnecting"
+      frontendPhase = "disabled"
+      errorCode = NSNull()
+    case "connected":
+      phase = "error"
+      frontendPhase = "error"
+      errorCode = "IOS_RUNTIME_UNVERIFIED"
+    case "invalid", "disconnected", "unknown":
+      phase = "disconnected"
+      frontendPhase = "disabled"
+      errorCode = NSNull()
+    default:
+      phase = "error"
+      frontendPhase = "error"
+      errorCode = "IOS_NETWORK_EXTENSION_STATUS_INVALID"
+    }
+    let observedActive = ["connected", "connecting", "reasserting", "disconnecting"].contains(systemStatus)
+    var snapshot: [String: Any] = [
+      "phase": phase,
+      "error_code": errorCode,
+      "error_retryable": false,
+      "warning": observedActive
+        ? "System tunnel state is observed, but iOS production readiness remains disabled."
+        : NSNull(),
+      "frontends": [[
+        "kind": "tunnel",
+        "phase": frontendPhase,
+        "error_code": errorCode,
+      ]],
+      "active_listeners": [String](),
+      "platform_lockdown": false,
+      "always_on": false,
+      "ios_system_status": systemStatus,
+      "ios_vpn_data_plane_ready": false,
+      "ios_runtime_unverified": true,
+      "production_capable": false,
+    ]
+    if let runtime { snapshot["ios_provider_snapshot"] = runtime }
+    return snapshot
+  }
+
+  private enum StartEnvelopeError: Error {
+    case invalidProfile
+    case unsupportedProfile
+    case identityMissing
+    case identityInvalid
+    case configurationUnavailable
+
+    var code: String {
+      switch self {
+      case .invalidProfile: return "CONFIGURATION_INVALID"
+      case .unsupportedProfile: return "IOS_PROFILE_UNSUPPORTED"
+      case .identityMissing: return "WARP_IDENTITY_MISSING"
+      case .identityInvalid: return "WARP_IDENTITY_INVALID"
+      case .configurationUnavailable: return "IOS_VPN_CONFIGURATION_UNAVAILABLE"
+      }
+    }
+
+    var message: String {
+      switch self {
+      case .invalidProfile: return "The selected iOS profile is invalid."
+      case .unsupportedProfile: return "This iOS profile uses settings not supported by the Packet Tunnel."
+      case .identityMissing: return "Register a Consumer WARP identity for this profile before connecting."
+      case .identityInvalid: return "The saved Consumer WARP identity could not be validated."
+      case .configurationUnavailable: return "The iOS shared configuration directory is unavailable."
       }
     }
   }
@@ -297,16 +629,20 @@ final class IOSEngineControlPlane: NSObject, FlutterPlugin, FlutterStreamHandler
     "id": "8c30b771-9ebd-457a-b67b-bbc74a1ddba6", "name": "Default", "mode": "vpn",
     "transport": "automatic", "data_plane": "connect_ip", "congestion_control": "cubic",
     "masque_connections": 1, "tls_fingerprint": "chrome155", "ip_policy": "automatic",
-    "endpoint_selection": "automatic", "endpoint_v4": "162.159.198.2", "endpoint_v6": "2606:4700:103::2",
+    "endpoint_selection": "custom", "endpoint_preset_region": NSNull(),
+    "endpoint_v4": "162.159.198.2", "endpoint_v6": "2606:4700:103::2",
     "endpoint_port": 443, "sni": "speed.cloudflare.com", "mtu": 1280, "dns_v4": "1.1.1.1",
     "dns_v6": "2606:4700:4700::1111", "dns_mode": "tunnel", "kill_switch": true,
     "allow_lan": true, "disable_quic": false, "auto_connect": false,
     "bypass_cidrs": [String](), "geo_direct_countries": [String](), "bypass_domains": [String](),
-    "routing": [String: Any](), "proxy": ["socks_ipv4": "127.0.0.1", "socks_ipv6": "::1", "socks_port": 1080,
+    "routing": ["rules": [String](), "ads_enabled": false], "proxy": ["socks_ipv4": "127.0.0.1", "socks_ipv6": "::1", "socks_port": 1080,
       "http_ipv4": "127.0.0.1", "http_ipv6": "::1", "http_port": 8080, "dns_mode": "remote",
-      "dns_v4": "1.1.1.1", "dns_v6": "2606:4700:4700::1111", "system_proxy": false],
+      "dns_v4": "1.1.1.1", "dns_v6": "2606:4700:4700::1111", "system_proxy": false,
+      "socks5_listeners": NSNull(), "http_listeners": NSNull()],
     "frontends": ["tunnel": true, "socks5": false, "http": false],
-    "direct_dns": [String: Any](), "warp_dns": [String: Any](), "vpn_gate": [String: Any](),
+    "direct_dns": ["mode": "physicalSystem", "server_name": "", "doh_path": "", "bootstrap_ips": [String](), "port": 0],
+    "warp_dns": ["mode": "plain", "server_name": "", "doh_path": "", "bootstrap_ips": [String](), "port": 0],
+    "vpn_gate": ["enabled": false, "selection": NSNull()],
   ]
 
   private static func sanitizeProfile(_ profile: [String: Any]) -> [String: Any]? {

@@ -17,6 +17,9 @@ uint32_t usque_macos_protocol_version(void);
 int32_t usque_macos_register_ios_consumer_identity(const uint8_t *, size_t, UsqueMacosBuffer *);
 /* Returns zero only if the bounded portable identity parses successfully. */
 int32_t usque_macos_validate_warp_identity(const uint8_t *, size_t);
+/* Strictly maps the flat Flutter iOS profile to Rust SessionConfiguration JSON.
+   Unsupported profile features fail closed; caller frees out with buffer_free. */
+int32_t usque_macos_ios_session_configuration_json(const uint8_t *, size_t, const uint8_t *, size_t, UsqueMacosBuffer *);
 UsqueMacosRuntime *usque_macos_runtime_create(UsqueMacosPlatformCallback, void *);
 UsqueMacosRuntime *usque_macos_runtime_create_with_broker(UsqueMacosPlatformCallback, UsqueMacosCredentialCallback, void *);
 int32_t usque_macos_runtime_command(UsqueMacosRuntime *, const uint8_t *, size_t, UsqueMacosBuffer *);

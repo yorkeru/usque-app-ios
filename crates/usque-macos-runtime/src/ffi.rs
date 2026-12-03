@@ -10,6 +10,7 @@ use crate::{
         CredentialRequest, CredentialResponse, CredentialTransport, RpcCredentialBroker,
     },
     credentials::{CredentialBroker, UnavailableCredentialBroker},
+    ios_profile::{IosProfileError, session_configuration_from_flutter_json},
     policy::PolicyEvaluator,
     protocol::*,
 };
@@ -232,6 +233,44 @@ pub unsafe extern "C" fn usque_macos_validate_warp_identity(
     } else {
         -2
     }
+}
+
+/// Convert a flat Flutter profile to a validated nested Packet Tunnel
+/// SessionConfiguration JSON document. Unsupported platform features fail
+/// closed instead of being dropped during conversion.
+///
+/// # Safety
+/// `profile` and `geo_cache_dir` must point to their respective readable byte
+/// ranges; `out` must point to a writable buffer descriptor. The caller owns
+/// and must release the returned buffer with `usque_macos_buffer_free`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn usque_macos_ios_session_configuration_json(
+    profile: *const u8,
+    profile_len: usize,
+    geo_cache_dir: *const u8,
+    geo_cache_dir_len: usize,
+    out: *mut Buffer,
+) -> i32 {
+    let Some(profile) = (unsafe { bytes(profile, profile_len, 64 * 1024) }) else {
+        return -1;
+    };
+    let Some(cache_path) = (unsafe { bytes(geo_cache_dir, geo_cache_dir_len, 4096) }) else {
+        return -1;
+    };
+    let Ok(cache_path) = std::str::from_utf8(cache_path) else {
+        return -1;
+    };
+    let configuration = match session_configuration_from_flutter_json(profile, cache_path) {
+        Ok(configuration) => configuration,
+        Err(IosProfileError::Invalid) => return -1,
+        Err(IosProfileError::Unsupported) => return -2,
+        Err(IosProfileError::Serialization) => return -3,
+    };
+    if configuration.len() > 256 * 1024 {
+        return -3;
+    }
+    // SAFETY: `out` is supplied by the native caller under this function's ABI.
+    unsafe { output(out, configuration) }
 }
 
 /// Create a provider-owned runtime. A missing callback returns null.

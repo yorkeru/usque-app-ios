@@ -59,7 +59,7 @@ def pbx_object_body(project: str, object_id: str) -> str | None:
         elif char == "}":
             depth -= 1
             if depth == 0:
-                return project[match.end():index]
+                return project[match.end() : index]
         index += 1
     return None
 
@@ -119,190 +119,329 @@ def main() -> int:
     dart_control = (ROOT / "apps/usque_gui/lib/services/ios_vpn_control_client.dart").read_text()
     provider = (IOS / "PacketTunnel/PacketTunnelProvider.swift").read_text()
     bridge = (IOS / "PacketTunnel/RustPacketFlowBridge.swift").read_text()
+    profile_adapter = (ROOT / "crates/usque-macos-runtime/src/ios_profile.rs").read_text()
+    runtime_ffi = (ROOT / "crates/usque-macos-runtime/src/ffi.rs").read_text()
+    runtime_header = (ROOT / "crates/usque-macos-runtime/include/usque_macos_runtime.h").read_text()
     project = (IOS / "Runner.xcodeproj/project.pbxproj").read_text()
     docs = (ROOT / "docs/IOS_PORT.md").read_text()
     workflow = (ROOT / ".github/workflows/ios.yml").read_text()
 
-    require("IOSVPNControlPlane.register(with: registrar)" in app_delegate,
-            "Flutter must register the iOS VPN control plugin")
-    require("IOSEngineControlPlane.register(with: registrar)" in app_delegate,
-            "Flutter must register the iOS engine control plugin")
-    require('"io.github.georgexie2333.usque/engine"' in engine
-            and '"io.github.georgexie2333.usque/engine_events"' in engine,
-            "Runner must implement the Flutter engine and event channels")
+    require(
+        "IOSVPNControlPlane.register(with: registrar)" in app_delegate,
+        "Flutter must register the iOS VPN control plugin",
+    )
+    require(
+        "IOSEngineControlPlane.register(with: registrar)" in app_delegate,
+        "Flutter must register the iOS engine control plugin",
+    )
+    require(
+        '"io.github.georgexie2333.usque/engine"' in engine
+        and '"io.github.georgexie2333.usque/engine_events"' in engine,
+        "Runner must implement the Flutter engine and event channels",
+    )
     for method in (
-        'case "getCapabilities"', 'case "snapshot"', 'case "connect", "retry"',
-        'case "initializeIdentity"', 'case "provisionIdentity"',
-        'case "createProfileWithIdentity"', 'case "upsertProfile"',
-        'case "renameProfile"', 'case "deleteProfile"', 'case "setActiveProfile"',
+        'case "getCapabilities"',
+        'case "snapshot"',
+        'case "connect"',
+        'case "retry"',
+        'case "initializeIdentity"',
+        'case "provisionIdentity"',
+        'case "createProfileWithIdentity"',
+        'case "upsertProfile"',
+        'case "renameProfile"',
+        'case "deleteProfile"',
+        'case "setActiveProfile"',
     ):
         require(method in engine, f"iOS engine control must implement {method}")
-    require('"vpn": false' in engine
-            and 'IOS_RUNTIME_UNVERIFIED' in engine
-            and "usque_macos_register_ios_consumer_identity" in engine
-            and "usque_macos_validate_warp_identity" in engine,
-            "iOS must keep VPN activation disabled while securely supporting Consumer identity onboarding")
-    require("UserDefaults(suiteName:" in engine and "scrubSecrets" in engine
-            and "kSecAttrService" in engine and "kSecAttrAccessGroup" in engine,
-            "profiles must be sanitized in the App Group and identities stored in shared Keychain")
-    require("usque_macos_runtime.h" in runner_bridge,
-            "Runner must import the Rust identity C ABI through its bridging header")
+    require(
+        '"vpn": false' in engine
+        and "IOS_RUNTIME_UNVERIFIED" in engine
+        and "usque_macos_register_ios_consumer_identity" in engine
+        and "usque_macos_validate_warp_identity" in engine,
+        "iOS must keep VPN activation disabled while securely supporting Consumer identity onboarding",
+    )
+    require(
+        "runtimeActivationAllowed else" in engine
+        and 'Set(args.keys) == Set(["profile_id"])' in engine
+        and "runtimeConfiguration(profile: profile)" in engine
+        and "readIdentity(profileID: profileID)" in engine
+        and "control.prepare" in engine
+        and "control.start(envelopeData: envelope)" in engine
+        and "control.stop" in engine
+        and "pendingLifecycleOperations" in engine
+        and "lifecycleOperationInFlight" in engine
+        and "completeLifecycleOperation" in engine,
+        "Engine connect/retry must build a native session configuration and use Network Extension lifecycle control",
+    )
+    require(
+        "UserDefaults(suiteName:" in engine
+        and "scrubSecrets" in engine
+        and "kSecAttrService" in engine
+        and "kSecAttrAccessGroup" in engine,
+        "profiles must be sanitized in the App Group and identities stored in shared Keychain",
+    )
+    require(
+        "usque_macos_runtime.h" in runner_bridge,
+        "Runner must import the Rust identity C ABI through its bridging header",
+    )
+    require(
+        "usque_macos_ios_session_configuration_json" in runtime_header
+        and "usque_macos_ios_session_configuration_json" in runtime_ffi
+        and "session_configuration_from_flutter_json" in runtime_ffi,
+        "Runner must call the Rust iOS profile-to-session configuration adapter",
+    )
+    require(
+        '"custom"' in profile_adapter
+        and '"connect_ip"' in profile_adapter
+        and '"allow_lan": false' in profile_adapter
+        and '"kill_switch": true' in profile_adapter
+        and "validate_top_level_keys" in profile_adapter
+        and "rejects_automatic_endpoint_and_unsupported_features" in profile_adapter,
+        "Rust must strictly reject unsupported iOS profile settings rather than silently downgrade them",
+    )
     for method in ('"status"', '"prepare"', '"start"', '"stop"'):
         require(method in control, f"control plugin must implement {method}")
-    require("loadAllFromPreferences" in control,
-            "manager operations must reload persisted Network Extension preferences")
-    require("startVPNTunnel(options:" in control and "stopVPNTunnel()" in control,
-            "control plugin must pass a one-time envelope to Network Extension start/stop")
-    require("runtimeActivationAllowed = false" in control
-            and "guard Self.runtimeActivationAllowed else" in control,
-            "the lower-level iOS start channel must remain fail-closed before device validation")
-    require("IOS_FULL_TUNNEL_UNAVAILABLE" in control
-            and "#available(iOS 14.0, *)" in control
-            and "tunnelProtocol.includeAllNetworks = true" in control
-            and "#available(iOS 14.2, *)" in control
-            and "tunnelProtocol.enforceRoutes = false" in control,
-            "VPN preparation must require Apple's includeAllNetworks full-tunnel mode")
-    require('code: "IOS_VPN_STOP_INCOMPLETE"' in control
-            and "status == .disconnected || status == .invalid" in control
-            and "remainingChecks > 0" in control,
-            "VPN stop must fail explicitly unless Network Extension confirms a terminal status")
-    require('tunnelProtocol.providerConfiguration = ["config_schema": 1]' in control,
-            "providerConfiguration must contain only the non-secret schema marker")
-    require('Set(arguments.keys) == Set(["start_envelope_json"])' in control
-            and 'arguments["start_envelope_json"] as? String' in control,
-            "the control plugin must accept only the bounded one-shot Start JSON")
-    require("sendProviderMessage" in control and 'request["type"] as? String == "snapshot"' in provider,
-            "status must query the extension runtime snapshot over the provider message channel")
-    require('"data_plane_ready": false' in control
-            and '"ios_runtime_unverified"' in control
-            and 'snapshot["production_capable"] as? Bool == true' in control,
-            "the provider must not report readiness without a production-capable runtime snapshot")
-    require("required String envelopeJson" in dart_control
-            and "start_envelope_json" in dart_control
-            and "_maximumStartBytes" in dart_control,
-            "Dart Start must require bounded, explicit envelope JSON")
-    require("runtimePhase != 'connected'" in dart_control
-            and "runtimeProductionCapable != true" in dart_control
-            and "runtimeNetworkSettingsInstalled != true" in dart_control
-            and "runtimeBlocked != false" in dart_control,
-            "Dart readiness must validate the Provider snapshot as well as NE status")
+    require(
+        "loadAllFromPreferences" in control,
+        "manager operations must reload persisted Network Extension preferences",
+    )
+    require(
+        "startVPNTunnel(options:" in control and "stopVPNTunnel()" in control,
+        "control plugin must pass a one-time envelope to Network Extension start/stop",
+    )
+    require(
+        "runtimeActivationAllowed = false" in control
+        and "guard Self.runtimeActivationAllowed else" in control,
+        "the lower-level iOS start channel must remain fail-closed before device validation",
+    )
+    require(
+        "IOS_FULL_TUNNEL_UNAVAILABLE" in control
+        and "#available(iOS 14.0, *)" in control
+        and "tunnelProtocol.includeAllNetworks = true" in control
+        and "#available(iOS 14.2, *)" in control
+        and "tunnelProtocol.enforceRoutes = false" in control,
+        "VPN preparation must require Apple's includeAllNetworks full-tunnel mode",
+    )
+    require(
+        'code: "IOS_VPN_STOP_INCOMPLETE"' in control
+        and "status == .disconnected || status == .invalid" in control
+        and "remainingChecks > 0" in control,
+        "VPN stop must fail explicitly unless Network Extension confirms a terminal status",
+    )
+    require(
+        'tunnelProtocol.providerConfiguration = ["config_schema": 1]' in control,
+        "providerConfiguration must contain only the non-secret schema marker",
+    )
+    require(
+        'Set(arguments.keys) == Set(["start_envelope_json"])' in control
+        and 'arguments["start_envelope_json"] as? String' in control,
+        "the control plugin must accept only the bounded one-shot Start JSON",
+    )
+    require(
+        "sendProviderMessage" in control and 'request["type"] as? String == "snapshot"' in provider,
+        "status must query the extension runtime snapshot over the provider message channel",
+    )
+    require(
+        '"data_plane_ready": false' in control
+        and '"ios_runtime_unverified"' in control
+        and 'snapshot["production_capable"] as? Bool == true' in control,
+        "the provider must not report readiness without a production-capable runtime snapshot",
+    )
+    require(
+        "required String envelopeJson" in dart_control
+        and "start_envelope_json" in dart_control
+        and "_maximumStartBytes" in dart_control,
+        "Dart Start must require bounded, explicit envelope JSON",
+    )
+    require(
+        "runtimePhase != 'connected'" in dart_control
+        and "runtimeProductionCapable != true" in dart_control
+        and "runtimeNetworkSettingsInstalled != true" in dart_control
+        and "runtimeBlocked != false" in dart_control,
+        "Dart readiness must validate the Provider snapshot as well as NE status",
+    )
 
     start_body = provider.split("override func startTunnel", 1)[1].split(
         "override func stopTunnel", 1
     )[0]
-    require("usque_macos_runtime_create_with_broker(" in start_body
-            and "iosCredentialCallback" in start_body
-            and "pollStartup" in start_body,
-            "Packet Tunnel start must create the broker-enabled Rust runtime and observe startup")
-    require("Self.validateStartEnvelope(payload)" in start_body
-            and "maximumControlBytes" in start_body,
-            "the extension must validate and bound one-time Start options")
-    require("!teardownInProgress" in start_body and "!teardownTimedOut" in start_body,
-            "a new runtime must not start during or after a timed-out teardown")
-    require('Set(root.keys) == Set(["version", "operation_id", "session", "command"])' in provider
-            and 'Set(["profile", "geo_cache_dir"]).isSubset' in provider
-            and 'let profileID = profile["id"] as? String' in provider
-            and 'Set(["warp_identity"]).isSubset' in provider,
-            "Start JSON must bind the versioned envelope to a profile and reject unknown secret/config fields")
-    require("private func handleCredentialRequest" in provider
-            and "IOSSharedIdentityKeychain.replace(" in provider
-            and "persist_pin" in provider,
-            "credential persistence must use the bounded broker and shared Keychain compare-and-swap")
+    require(
+        "usque_macos_runtime_create_with_broker(" in start_body
+        and "iosCredentialCallback" in start_body
+        and "pollStartup" in start_body,
+        "Packet Tunnel start must create the broker-enabled Rust runtime and observe startup",
+    )
+    require(
+        "Self.validateStartEnvelope(payload)" in start_body and "maximumControlBytes" in start_body,
+        "the extension must validate and bound one-time Start options",
+    )
+    require(
+        "validWarpIdentity(warpIdentity)" in provider
+        and "usque_macos_validate_warp_identity(bytes.baseAddress, data.count)" in provider
+        and "data.resetBytes(in: 0..<data.count)" in provider,
+        "Packet Tunnel must independently validate and clear its temporary identity bytes",
+    )
+    require(
+        "!teardownInProgress" in start_body and "!teardownTimedOut" in start_body,
+        "a new runtime must not start during or after a timed-out teardown",
+    )
+    require(
+        'Set(root.keys) == Set(["version", "operation_id", "session", "command"])' in provider
+        and 'Set(["profile", "geo_cache_dir"]).isSubset' in provider
+        and 'let profileID = profile["id"] as? String' in provider
+        and 'Set(["warp_identity"]).isSubset' in provider,
+        "Start JSON must bind the versioned envelope to a profile and reject unknown secret/config fields",
+    )
+    require(
+        "private func handleCredentialRequest" in provider
+        and "IOSSharedIdentityKeychain.replace(" in provider
+        and "persist_pin" in provider,
+        "credential persistence must use the bounded broker and shared Keychain compare-and-swap",
+    )
     shared_service = '"io.github.georgexie2333.usque.warp-identities"'
-    require(shared_service in engine and shared_service in provider,
-            "Runner and Packet Tunnel must use the same Keychain service")
-    require("RustPacketFlowBridge(packetFlow: packetFlow)" in provider
-            and "bridge.setForwardingEnabled(shouldForward)" in provider,
-            "the provider must start packetFlow only after Rust reaches connected and allow is acknowledged")
-    require('allowDuringStop: ["block", "clear_dns_routes", "release"].contains(type)' in provider,
-            "Stop cleanup callbacks must remain admissible after lifecycle shutdown begins")
-    require('bridge?.setForwardingEnabled(false)' in provider
-            and 'bridge?.setForwardingEnabled(true)' in provider,
-            "Rust block/allow callbacks must gate actual packetFlow forwarding")
-    require("getsockopt(" in provider and "getsockname(" in provider
-            and "getpeername(" not in provider,
-            "socket admission must check descriptor type/family and disclose no peer verification")
-    require("packetBridgeDidFail(_ code: String)" in provider
-            and "cancelTunnelWithError" in provider,
-            "unexpected packet bridge failures must cancel the tunnel instead of reporting healthy state")
-    require("allowedEndpoints.contains(target.host)" in provider
-            and "target.port == expectedPort" in provider
-            and "canonicalIPAddress" in provider,
-            "outer socket admission must be limited to canonical numeric endpoint IPs and port")
-    require("NEIPv4Route.default()" in provider and "NEIPv6Route.default()" in provider
-            and "ipv4Settings.excludedRoutes = []" in provider
-            and "ipv6Settings.excludedRoutes = []" in provider
-            and "network.requiresFullTunnel" in provider,
-            "network settings must install dual-stack defaults and no endpoint-IP exclusions")
-    require("excludedEndpoints" not in provider
-            and "NEIPv4Route(destinationAddress:" not in provider
-            and "NEIPv6Route(destinationAddress:" not in provider,
-            "endpoint transport must rely on iOS VPN-server traffic handling, not broad IP exceptions")
-    require("networkSettingsQueue.async" in provider
-            and "startNextNetworkSettingsRequest()" in provider
-            and "request.expire()" in provider
-            and "pendingNetworkSettingsRequests.count < 8" in provider,
-            "timed-out settings must not overtake cleanup or accumulate without bound")
-    require('let rawIPv4 = endpoint["ipv4"] as? String' in provider
-            and 'let rawIPv6 = endpoint["ipv6"] as? String' in provider,
-            "network settings must require both IPv4 and IPv6 addresses")
+    require(
+        shared_service in engine and shared_service in provider,
+        "Runner and Packet Tunnel must use the same Keychain service",
+    )
+    require(
+        "RustPacketFlowBridge(packetFlow: packetFlow)" in provider
+        and "bridge.setForwardingEnabled(shouldForward)" in provider,
+        "the provider must start packetFlow only after Rust reaches connected and allow is acknowledged",
+    )
+    require(
+        'allowDuringStop: ["block", "clear_dns_routes", "release"].contains(type)' in provider,
+        "Stop cleanup callbacks must remain admissible after lifecycle shutdown begins",
+    )
+    require(
+        "bridge?.setForwardingEnabled(false)" in provider
+        and "bridge?.setForwardingEnabled(true)" in provider,
+        "Rust block/allow callbacks must gate actual packetFlow forwarding",
+    )
+    require(
+        "getsockopt(" in provider and "getsockname(" in provider and "getpeername(" not in provider,
+        "socket admission must check descriptor type/family and disclose no peer verification",
+    )
+    require(
+        "packetBridgeDidFail(_ code: String)" in provider and "cancelTunnelWithError" in provider,
+        "unexpected packet bridge failures must cancel the tunnel instead of reporting healthy state",
+    )
+    require(
+        "allowedEndpoints.contains(target.host)" in provider
+        and "target.port == expectedPort" in provider
+        and "canonicalIPAddress" in provider,
+        "outer socket admission must be limited to canonical numeric endpoint IPs and port",
+    )
+    require(
+        "NEIPv4Route.default()" in provider
+        and "NEIPv6Route.default()" in provider
+        and "ipv4Settings.excludedRoutes = []" in provider
+        and "ipv6Settings.excludedRoutes = []" in provider
+        and "network.requiresFullTunnel" in provider,
+        "network settings must install dual-stack defaults and no endpoint-IP exclusions",
+    )
+    require(
+        "excludedEndpoints" not in provider
+        and "NEIPv4Route(destinationAddress:" not in provider
+        and "NEIPv6Route(destinationAddress:" not in provider,
+        "endpoint transport must rely on iOS VPN-server traffic handling, not broad IP exceptions",
+    )
+    require(
+        "networkSettingsQueue.async" in provider
+        and "startNextNetworkSettingsRequest()" in provider
+        and "request.expire()" in provider
+        and "pendingNetworkSettingsRequests.count < 8" in provider,
+        "timed-out settings must not overtake cleanup or accumulate without bound",
+    )
+    require(
+        'let rawIPv4 = endpoint["ipv4"] as? String' in provider
+        and 'let rawIPv6 = endpoint["ipv6"] as? String' in provider,
+        "network settings must require both IPv4 and IPv6 addresses",
+    )
 
     stop_body = provider.split("private func stopRuntimeAndFinish(", 1)[1].split(
         "private func stopRuntimeAndFinishAfterBridge", 1
     )[0]
-    require("_ = submit(stopData, to: handle)" in stop_body
-            and "bridge.stop(completion: afterBarrier)" in stop_body
-            and stop_body.index("_ = submit(stopData, to: handle)")
-            < stop_body.index("bridge.stop(completion: afterBarrier)"),
-            "Stop must be submitted before the packet bridge barrier")
-    require("if teardownInProgress" in stop_body
-            and "pendingStopCompletions.append(completion)" in stop_body
-            and "teardownInProgress = true" in stop_body
-            and "if teardownTimedOut" in stop_body,
-            "only one teardown may own the Rust handle; repeated Stop requests must not poll it twice")
+    require(
+        "_ = submit(stopData, to: handle)" in stop_body
+        and "bridge.stop(completion: afterBarrier)" in stop_body
+        and stop_body.index("_ = submit(stopData, to: handle)")
+        < stop_body.index("bridge.stop(completion: afterBarrier)"),
+        "Stop must be submitted before the packet bridge barrier",
+    )
+    require(
+        "if teardownInProgress" in stop_body
+        and "pendingStopCompletions.append(completion)" in stop_body
+        and "teardownInProgress = true" in stop_body
+        and "if teardownTimedOut" in stop_body,
+        "only one teardown may own the Rust handle; repeated Stop requests must not poll it twice",
+    )
     complete_teardown = provider.split("private func completeTeardown(", 1)[1].split(
         "private func runtimeSnapshot", 1
     )[0]
-    require("teardownInProgress = false" in complete_teardown
-            and "pendingStopCompletions.removeAll" in complete_teardown
-            and "pending.forEach" in complete_teardown,
-            "the teardown owner must drain queued Stop completions after the Rust barrier")
+    require(
+        "teardownInProgress = false" in complete_teardown
+        and "pendingStopCompletions.removeAll" in complete_teardown
+        and "pending.forEach" in complete_teardown,
+        "the teardown owner must drain queued Stop completions after the Rust barrier",
+    )
     after_bridge = provider.split("private func stopRuntimeAndFinishAfterBridge", 1)[1].split(
         "private func pollStop", 1
     )[0]
-    require("pollStop(handle: handle" in after_bridge,
-            "runtime destruction must wait for Rust Stop to reach its terminal phase")
+    require(
+        "pollStop(handle: handle" in after_bridge,
+        "runtime destruction must wait for Rust Stop to reach its terminal phase",
+    )
     destroy = provider.split("private func destroyRuntime", 1)[1].split(
         "private func runtimeSnapshot", 1
     )[0]
-    require("usque_macos_runtime_destroy(handle)" in destroy,
-            "the runtime handle must be destroyed only after the stop barrier")
+    require(
+        "usque_macos_runtime_destroy(handle)" in destroy,
+        "the runtime handle must be destroyed only after the stop barrier",
+    )
 
-    require("forwardingEnabled = false" in bridge
-            and "func setForwardingEnabled(_ enabled: Bool)" in bridge
-            and "ioQueue.sync {}" in bridge
-            and "DispatchQueue.getSpecific(key: ioQueueKey) == nil" in bridge
-            and "func blockForwardingImmediately()" in bridge
-            and "guard isActive, forwardingEnabled" in bridge,
-            "the packet bridge must serialize forwarding pauses without self-deadlocking on its I/O queue")
-    require("maximumPacketBytes = 65_535" in bridge,
-            "packet bridge must bound every packet before allocating/copying")
-    require("packetProtocol(packet) != nil" in bridge,
-            "outbound packets must pass IP family and length validation")
-    require("outboundBackpressureDrops += 1" in bridge
-            and 'reportFailure("runtime_session_unavailable")' in bridge
-            and 'reportFailure("packet_flow_write_failed")' in bridge,
-            "packet-flow backpressure must be visible and unexpected runtime/write errors must fail closed")
-    require("buffer.len <= Self.maximumPacketBytes" in bridge,
-            "received Rust buffers must be bounded before copying into Data")
-    require("packetBytes == packet.count" in bridge and "40 + payloadBytes == packet.count" in bridge,
-            "IPv4/IPv6 packet lengths must match their headers")
-    require('Set(sessionObject.keys) == Set(["session_id", "config_revision", "network_generation"])' in bridge,
-            "session JSON must reject unknown or missing fence fields")
-    require("session.network_generation > 0" in bridge,
-            "packet session fence must have a nonzero network generation")
-    require("ioQueue.async" in bridge and "serialization barrier" in bridge,
-            "runtime teardown must wait for serialized packet I/O to stop")
+    require(
+        "forwardingEnabled = false" in bridge
+        and "func setForwardingEnabled(_ enabled: Bool)" in bridge
+        and "ioQueue.sync {}" in bridge
+        and "DispatchQueue.getSpecific(key: ioQueueKey) == nil" in bridge
+        and "func blockForwardingImmediately()" in bridge
+        and "guard isActive, forwardingEnabled" in bridge,
+        "the packet bridge must serialize forwarding pauses without self-deadlocking on its I/O queue",
+    )
+    require(
+        "maximumPacketBytes = 65_535" in bridge,
+        "packet bridge must bound every packet before allocating/copying",
+    )
+    require(
+        "packetProtocol(packet) != nil" in bridge,
+        "outbound packets must pass IP family and length validation",
+    )
+    require(
+        "outboundBackpressureDrops += 1" in bridge
+        and 'reportFailure("runtime_session_unavailable")' in bridge
+        and 'reportFailure("packet_flow_write_failed")' in bridge,
+        "packet-flow backpressure must be visible and unexpected runtime/write errors must fail closed",
+    )
+    require(
+        "buffer.len <= Self.maximumPacketBytes" in bridge,
+        "received Rust buffers must be bounded before copying into Data",
+    )
+    require(
+        "packetBytes == packet.count" in bridge and "40 + payloadBytes == packet.count" in bridge,
+        "IPv4/IPv6 packet lengths must match their headers",
+    )
+    require(
+        'Set(sessionObject.keys) == Set(["session_id", "config_revision", "network_generation"])'
+        in bridge,
+        "session JSON must reject unknown or missing fence fields",
+    )
+    require(
+        "session.network_generation > 0" in bridge,
+        "packet session fence must have a nonzero network generation",
+    )
+    require(
+        "ioQueue.async" in bridge and "serialization barrier" in bridge,
+        "runtime teardown must wait for serialized packet I/O to stop",
+    )
 
     source_assignments = xcode_source_assignments(project)
     require(
@@ -332,39 +471,58 @@ def main() -> int:
         IOS / "PacketTunnel/PacketTunnel.entitlements",
     ):
         entitlements = plistlib.loads(entitlement_path.read_bytes())
-        require(expected_group in entitlements.get("com.apple.security.application-groups", []),
-                f"{entitlement_path.relative_to(ROOT)} lacks the shared App Group")
+        require(
+            expected_group in entitlements.get("com.apple.security.application-groups", []),
+            f"{entitlement_path.relative_to(ROOT)} lacks the shared App Group",
+        )
         keychain_groups = entitlements.get("keychain-access-groups", [])
-        require(any(group.endswith(expected_keychain_suffix) for group in keychain_groups),
-                f"{entitlement_path.relative_to(ROOT)} lacks the shared Keychain group")
-        require(expected_capability in entitlements.get(
-            "com.apple.developer.networking.networkextension", []
-        ), f"{entitlement_path.relative_to(ROOT)} lacks Packet Tunnel entitlement")
+        require(
+            any(group.endswith(expected_keychain_suffix) for group in keychain_groups),
+            f"{entitlement_path.relative_to(ROOT)} lacks the shared Keychain group",
+        )
+        require(
+            expected_capability
+            in entitlements.get("com.apple.developer.networking.networkextension", []),
+            f"{entitlement_path.relative_to(ROOT)} lacks Packet Tunnel entitlement",
+        )
 
     for info_path in (IOS / "Runner/Info.plist", IOS / "PacketTunnel/Info.plist"):
         info = plistlib.loads(info_path.read_bytes())
-        require(info.get("UsqueKeychainAccessGroup") ==
-                "$(AppIdentifierPrefix)io.github.georgexie2333.usque.shared",
-                f"{info_path.relative_to(ROOT)} must resolve the shared Keychain group")
-    require("USQUE_RUST_ARCHIVE" in project and "libusque_macos_runtime.a" in project,
-            "Runner and Packet Tunnel targets must link the Rust static library")
-    require('PROVISIONING_PROFILE_SPECIFIER = "$(IOS_APP_PROFILE_NAME)";' in project
-            and 'PROVISIONING_PROFILE_SPECIFIER = "$(IOS_EXTENSION_PROFILE_NAME)";' in project,
-            "manual IPA signing must bind the app and Packet Tunnel to their own provisioning profiles")
+        require(
+            info.get("UsqueKeychainAccessGroup")
+            == "$(AppIdentifierPrefix)io.github.georgexie2333.usque.shared",
+            f"{info_path.relative_to(ROOT)} must resolve the shared Keychain group",
+        )
+    require(
+        "USQUE_RUST_ARCHIVE" in project and "libusque_macos_runtime.a" in project,
+        "Runner and Packet Tunnel targets must link the Rust static library",
+    )
+    require(
+        workflow.count("_usque_macos_ios_session_configuration_json") >= 2,
+        "iOS CI must verify the profile-conversion ABI in Rust archives and linked Runner builds",
+    )
+    require(
+        'PROVISIONING_PROFILE_SPECIFIER = "$(IOS_APP_PROFILE_NAME)";' in project
+        and 'PROVISIONING_PROFILE_SPECIFIER = "$(IOS_EXTENSION_PROFILE_NAME)";' in project,
+        "manual IPA signing must bind the app and Packet Tunnel to their own provisioning profiles",
+    )
     signed_job = workflow.split("  export-ipa:", 1)[1]
-    require("bash tool/build_ios_rust.sh" in signed_job
-            and signed_job.index("bash tool/build_ios_rust.sh")
-            < signed_job.index("xcodebuild"),
-            "the independent signed IPA runner must build Rust archives before Xcode archive/export")
+    require(
+        "bash tool/build_ios_rust.sh" in signed_job
+        and signed_job.index("bash tool/build_ios_rust.sh") < signed_job.index("xcodebuild"),
+        "the independent signed IPA runner must build Rust archives before Xcode archive/export",
+    )
 
-    require("不是已验证可用的 iOS VPN" in docs
-            and "getpeername" not in docs
-            and "connect` 前" in docs
-            and "includeAllNetworks" in docs
-            and "直接与 VPN server 通信" in docs
-            and "engine_events" in docs
-            and "production_capable" in docs,
-            "documentation must disclose product gaps and the unverified pre-connect peer limitation")
+    require(
+        "不是已验证可用的 iOS VPN" in docs
+        and "getpeername" not in docs
+        and "connect` 前" in docs
+        and "includeAllNetworks" in docs
+        and "直接与 VPN server 通信" in docs
+        and "engine_events" in docs
+        and "production_capable" in docs,
+        "documentation must disclose product gaps and the unverified pre-connect peer limitation",
+    )
     print("iOS runtime wiring and conservative readiness contract verified.")
     return 0
 
