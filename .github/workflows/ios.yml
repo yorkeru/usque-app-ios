@@ -110,8 +110,11 @@ jobs:
             for symbol in \
               _usque_macos_protocol_version \
               _usque_macos_runtime_create_with_broker \
+              _usque_macos_runtime_command \
+              _usque_macos_runtime_snapshot \
               _usque_macos_runtime_send_session_packet \
               _usque_macos_runtime_receive_packet \
+              _usque_macos_runtime_destroy \
               _usque_macos_register_ios_consumer_identity \
               _usque_macos_validate_warp_identity \
               _usque_macos_ios_session_configuration_json \
@@ -122,6 +125,35 @@ jobs:
               fi
             done
             echo "Verified packet ABI exports in $archive"
+          done
+
+      - name: Verify resolved Rust linker settings for simulator
+        shell: bash
+        run: |
+          set -euo pipefail
+          expected_suffix="/target/ios/aarch64-apple-ios-sim/release/libusque_macos_runtime.a"
+          for target in Runner PacketTunnel; do
+            settings_file="$RUNNER_TEMP/usque-${target}-build-settings.txt"
+            xcodebuild \
+              -project apps/usque_gui/ios/Runner.xcodeproj \
+              -target "$target" \
+              -configuration Debug \
+              -sdk iphonesimulator \
+              -showBuildSettings > "$settings_file"
+            echo "Effective Rust link settings for $target:"
+            grep -E '^[[:space:]]+(SRCROOT|SDKROOT|USQUE_RUST_ARCHIVE|OTHER_LDFLAGS) =' "$settings_file"
+            archive="$(sed -n 's/^[[:space:]]*USQUE_RUST_ARCHIVE = //p' "$settings_file" | tail -n 1)"
+            flags="$(sed -n 's/^[[:space:]]*OTHER_LDFLAGS = //p' "$settings_file" | tail -n 1)"
+            if [[ "$archive" != *"$expected_suffix" ]]; then
+              echo "Simulator Rust archive mismatch for $target: $archive" >&2
+              exit 1
+            fi
+            if [[ "$flags" != *"-force_load"*"$expected_suffix"* ]]; then
+              echo "Simulator Rust archive is not force-loaded for $target: $flags" >&2
+              exit 1
+            fi
+            test -s "$archive"
+            rm -f "$settings_file"
           done
 
       - name: Build unsigned iOS Simulator app and Packet Tunnel extension

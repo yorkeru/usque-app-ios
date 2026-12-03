@@ -503,7 +503,15 @@ def main() -> int:
         "all SDK-qualified Xcode build setting keys must be quoted in the OpenStep project file",
     )
     require(
-        workflow.count("_usque_macos_ios_session_configuration_json") >= 2,
+        workflow.count("_usque_macos_ios_session_configuration_json") >= 2
+        and all(
+            symbol in workflow
+            for symbol in (
+                "_usque_macos_runtime_command",
+                "_usque_macos_runtime_snapshot",
+                "_usque_macos_runtime_destroy",
+            )
+        ),
         "iOS CI must verify the profile-conversion ABI in Rust archives and linked Runner builds",
     )
     require(
@@ -520,6 +528,13 @@ def main() -> int:
     require(
         "plutil -lint apps/usque_gui/ios/Runner.xcodeproj/project.pbxproj" in workflow,
         "iOS CI must lint the Xcode OpenStep project before expensive build steps",
+    )
+    require(
+        "Verify resolved Rust linker settings for simulator" in workflow
+        and 'expected_suffix="/target/ios/aarch64-apple-ios-sim/release/libusque_macos_runtime.a"' in workflow
+        and "USQUE_RUST_ARCHIVE = " in workflow
+        and "OTHER_LDFLAGS = " in workflow,
+        "iOS CI must verify effective simulator archive selection and force-load linker flags",
     )
     require(
         'PROVISIONING_PROFILE_SPECIFIER = "$(IOS_APP_PROFILE_NAME)";' in project
