@@ -537,8 +537,10 @@ def main() -> int:
     require(
         "llvm-tools-preview" in workflow
         and '"$LLVM_NM" -g --defined-only "$archive" > "$SYMBOL_FILE"' in workflow
+        and '"$LLVM_NM" --defined-only "$extension/PacketTunnel" > "$SYMBOL_FILE"' in workflow
+        and '"$LLVM_NM" --defined-only "$app/Runner" > "$SYMBOL_FILE"' in workflow
         and 'grep -Fq "$symbol" "$SYMBOL_FILE"' in workflow,
-        "iOS CI must verify defined Rust ABI exports with the matching llvm-nm tool without pipefail truncation",
+        "iOS CI must verify Rust ABI definitions in archives and linked binaries without pipefail truncation",
     )
     require(
         "flutter build ios --simulator --debug --no-pub" in workflow

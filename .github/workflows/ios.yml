@@ -190,29 +190,36 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          LLVM_NM="$(find "$(rustc +"$RUST_TOOLCHAIN" --print sysroot)" -type f -path '*/bin/llvm-nm' -print -quit)"
+          test -x "$LLVM_NM"
+          SYMBOL_FILE="$RUNNER_TEMP/usque-ios-linked-symbols.txt"
           for app in \
             apps/usque_gui/build/ios/iphonesimulator/Runner.app \
             apps/usque_gui/build/ios/iphoneos/Runner.app; do
             extension="$app/PlugIns/PacketTunnel.appex"
             test -f "$extension/Info.plist"
             test -x "$extension/PacketTunnel"
+            "$LLVM_NM" --defined-only "$extension/PacketTunnel" > "$SYMBOL_FILE"
             for symbol in \
               _usque_macos_protocol_version \
               _usque_macos_runtime_create_with_broker \
               _usque_macos_runtime_send_session_packet \
               _usque_macos_runtime_receive_packet; do
-              if ! nm -gU "$extension/PacketTunnel" | grep -Fq "$symbol"; then
+              if ! grep -Fq "$symbol" "$SYMBOL_FILE"; then
                 echo "Missing linked Rust ABI symbol $symbol in $extension/PacketTunnel" >&2
+                grep -E 'usque_macos_' "$SYMBOL_FILE" | head -n 40 || true
                 exit 1
               fi
             done
             echo "Verified Rust-linked extension in $app"
+            "$LLVM_NM" --defined-only "$app/Runner" > "$SYMBOL_FILE"
             for symbol in \
               _usque_macos_register_ios_consumer_identity \
               _usque_macos_validate_warp_identity \
               _usque_macos_ios_session_configuration_json; do
-              if ! nm -gU "$app/Runner" | grep -Fq "$symbol"; then
+              if ! grep -Fq "$symbol" "$SYMBOL_FILE"; then
                 echo "Missing linked Runner ABI symbol $symbol in $app/Runner" >&2
+                grep -E 'usque_macos_' "$SYMBOL_FILE" | head -n 40 || true
                 exit 1
               fi
             done
