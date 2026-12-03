@@ -30,4 +30,22 @@ for target in "${TARGETS[@]}"; do
     --target "$target"
 done
 
+TARGETS_STRING=" ${TARGETS[*]} "
+if [[ "$TARGETS_STRING" == *" aarch64-apple-ios-sim "* || "$TARGETS_STRING" == *" x86_64-apple-ios "* ]]; then
+  for simulator_target in aarch64-apple-ios-sim x86_64-apple-ios; do
+    if [[ "$TARGETS_STRING" != *" $simulator_target "* ]]; then
+      echo "Both arm64 and x86_64 simulator targets are required to create the universal archive." >&2
+      exit 1
+    fi
+  done
+  simulator_arm64_archive="$CARGO_TARGET_DIR/aarch64-apple-ios-sim/release/libusque_macos_runtime.a"
+  simulator_x86_64_archive="$CARGO_TARGET_DIR/x86_64-apple-ios/release/libusque_macos_runtime.a"
+  simulator_universal_archive="$CARGO_TARGET_DIR/iphonesimulator/release/libusque_macos_runtime.a"
+  mkdir -p "$(dirname "$simulator_universal_archive")"
+  lipo -create "$simulator_arm64_archive" "$simulator_x86_64_archive" \
+    -output "$simulator_universal_archive"
+  lipo -verify_arch arm64 x86_64 "$simulator_universal_archive"
+  echo "Created universal simulator archive: $simulator_universal_archive"
+fi
+
 printf 'Rust iOS build checks complete. Artifacts: %s\n' "$CARGO_TARGET_DIR"

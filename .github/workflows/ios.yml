@@ -127,17 +127,15 @@ jobs:
             done
             echo "Verified packet ABI exports in $archive"
           done
+          simulator_archive=target/ios/iphonesimulator/release/libusque_macos_runtime.a
+          lipo -verify_arch arm64 x86_64 "$simulator_archive"
 
       - name: Verify resolved Rust linker settings for simulator
         shell: bash
         run: |
           set -euo pipefail
+          expected_suffix="/target/ios/iphonesimulator/release/libusque_macos_runtime.a"
           for arch in arm64 x86_64; do
-            case "$arch" in
-              arm64) expected_suffix="/target/ios/aarch64-apple-ios-sim/release/libusque_macos_runtime.a" ;;
-              x86_64) expected_suffix="/target/ios/x86_64-apple-ios/release/libusque_macos_runtime.a" ;;
-              *) echo "Unexpected simulator architecture: $arch" >&2; exit 1 ;;
-            esac
             for target in Runner PacketTunnel; do
               settings_file="$RUNNER_TEMP/usque-${target}-${arch}-build-settings.txt"
               xcodebuild \
@@ -225,6 +223,7 @@ jobs:
             target/ios/aarch64-apple-ios/release/libusque_macos_runtime.a
             target/ios/aarch64-apple-ios-sim/release/libusque_macos_runtime.a
             target/ios/x86_64-apple-ios/release/libusque_macos_runtime.a
+            target/ios/iphonesimulator/release/libusque_macos_runtime.a
             apps/usque_gui/build/ios/iphonesimulator/Runner.app
             apps/usque_gui/build/ios/iphoneos/Runner.app
 

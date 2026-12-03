@@ -499,15 +499,19 @@ def main() -> int:
         "Runner and Packet Tunnel targets must link the Rust static library",
     )
     require(
-        project.count('"USQUE_RUST_ARCHIVE[sdk=iphonesimulator*][arch=arm64]" =') == 6
-        and project.count('"USQUE_RUST_ARCHIVE[sdk=iphonesimulator*][arch=x86_64]" =') == 6
+        project.count('"USQUE_RUST_ARCHIVE[sdk=iphonesimulator*]" =') == 6
         and not re.search(r"(?m)^\s*[A-Za-z_][A-Za-z0-9_]*\[sdk=[^]]+\]\s*=", project),
-        "all architecture-qualified simulator archives must be quoted Xcode build settings",
+        "all simulator SDK-qualified Xcode build setting keys must be quoted",
     )
     require(
         all(target in rust_build for target in ("aarch64-apple-ios", "aarch64-apple-ios-sim", "x86_64-apple-ios"))
         and '"${IOS_RUST_TARGETS:-aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios}"' in rust_build,
         "iOS Rust builds must produce device, Apple Silicon simulator, and Intel simulator archives",
+    )
+    require(
+        'lipo -create "$simulator_arm64_archive" "$simulator_x86_64_archive"' in rust_build
+        and 'lipo -verify_arch arm64 x86_64 "$simulator_universal_archive"' in rust_build,
+        "iOS Rust build must create and verify a universal simulator archive",
     )
     require(
         workflow.count("_usque_macos_ios_session_configuration_json") >= 2
@@ -538,8 +542,8 @@ def main() -> int:
     )
     require(
         "Verify resolved Rust linker settings for simulator" in workflow
-        and 'arm64) expected_suffix="/target/ios/aarch64-apple-ios-sim/release/libusque_macos_runtime.a"' in workflow
-        and 'x86_64) expected_suffix="/target/ios/x86_64-apple-ios/release/libusque_macos_runtime.a"' in workflow
+        and 'expected_suffix="/target/ios/iphonesimulator/release/libusque_macos_runtime.a"' in workflow
+        and 'lipo -verify_arch arm64 x86_64 "$simulator_archive"' in workflow
         and "for arch in arm64 x86_64; do" in workflow
         and "-arch \"$arch\"" in workflow
         and "USQUE_RUST_ARCHIVE = " in workflow
