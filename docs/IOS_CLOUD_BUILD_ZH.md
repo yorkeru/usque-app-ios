@@ -62,6 +62,12 @@
 4. 两份 profile 都必须允许 `packet-tunnel-provider` Network Extension entitlement，并匹配 Bundle ID、App Group 和共享 Keychain group。普通免费个人签名可能不具备此 entitlement；若系统拒绝安装或启动扩展，先确认 Apple Developer 能力/profile，而不要把该结果当作隧道验证。
 5. 安装后仅用于有计划的真机验收：检查实际 IPv4/IPv6 流量、DNS、隧道外泄、停止与切网/睡眠恢复。没有完成这些检查前，不要依赖它来保护日常流量，也不要将其称为可用 VPN。
 
+## 本轮 iOS 构建验证（2026-12-04）
+
+[iOS build run 47274751224](https://github.com/yorkeru/usque-app-ios/actions/runs/47274751224) 在提交 `7b0d33c927d8fa98eb32e4f9a8fa8330c69d7da5` 上成功，包含 Flutter 分析/测试、iOS Rust device 与 simulator 构建、无签名真机 Runner/Packet Tunnel 构建、扩展嵌入检查、测试 IPA 打包和 artifact 上传。[CodeQL run 47274751287](https://github.com/yorkeru/usque-app-ios/actions/runs/47274751287) 也通过。下载后的 IPA 已核验：显示名 **Usque TEST**；Runner 与 Packet Tunnel 的 `USQUEDeviceTestBuild` 均为 `YES`；扩展 Bundle ID 与 Packet Tunnel 类型正确；两者可执行文件均为 arm64；Runner.app 与 PacketTunnel.appex 顶层没有代码签名。SHA-256：`445533489d3c34ac57a7df17e83a74ed9f92dfb8fffdf6cd19636f97c2e6a117`。
+
+独立的仓库级 [CI run 47274751320](https://github.com/yorkeru/usque-app-ios/actions/runs/47274751320) 仍有格式、lint、依赖审计及其他平台检查失败；相同失败项在前一提交 `06c26937` 的 CI 运行中已存在。因此这里只能说 iOS build 与 CodeQL 通过，不能称整个仓库 CI 全绿。
+
 ## 当前交付边界
 
-源码已包含受双重 test-only 标记保护的 Packet Tunnel 启动路径；新版无签名验收 IPA 仅能由显式工作流输入或专用验收分支生成，并由测试者自行签名。需要等本轮 macOS Actions 成功后才能确认 IPA 的构建与打包；这里的本地 Rust、源码合约与工具测试不能替代 Xcode、签名或 iPhone 流量验证。IPv4/IPv6、DNS/隧道泄漏、停止、切网及睡眠恢复仍未完成真机验收，因此当前产物不能视为可用 VPN。继续移植与验收清单见 `IOS_PORT.md`。
+源码已包含受双重 test-only 标记保护的 Packet Tunnel 启动路径；已验证的无签名验收 IPA 发布为 [iOS 自签测试预发布](https://github.com/yorkeru/usque-app-ios/releases/tag/ios-self-sign-test-2026-12-04)，需由测试者使用自己的 Apple 团队签名。iOS build 与 IPA 包结构核验已通过，但不能替代签名安装后的 iPhone 流量验证。IPv4/IPv6、DNS/隧道泄漏、停止、切网及睡眠恢复仍未完成真机验收，因此当前产物不能视为可用 VPN。继续移植与验收清单见 `IOS_PORT.md`。
