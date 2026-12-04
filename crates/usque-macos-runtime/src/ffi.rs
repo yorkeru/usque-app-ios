@@ -150,6 +150,8 @@ pub unsafe extern "C" fn usque_macos_register_ios_consumer_identity(
 ) -> i32 {
     const MAX_REGISTRATION_REQUEST_BYTES: usize = 8 * 1024;
     const MAX_IDENTITY_BYTES: usize = 32 * 1024;
+    // SAFETY: the caller guarantees `request` points to `request_len` readable
+    // bytes for this call; `bytes` rejects null pointers and oversized lengths.
     let Some(request_bytes) =
         (unsafe { bytes(request, request_len, MAX_REGISTRATION_REQUEST_BYTES) })
     else {
@@ -222,6 +224,8 @@ pub unsafe extern "C" fn usque_macos_validate_warp_identity(
     identity: *const u8,
     identity_len: usize,
 ) -> i32 {
+    // SAFETY: the caller guarantees `identity` points to `identity_len` readable
+    // bytes for this call; `bytes` rejects null pointers and oversized lengths.
     let Some(bytes) = (unsafe { bytes(identity, identity_len, 32 * 1024) }) else {
         return -1;
     };
@@ -251,9 +255,13 @@ pub unsafe extern "C" fn usque_macos_ios_session_configuration_json(
     geo_cache_dir_len: usize,
     out: *mut Buffer,
 ) -> i32 {
+    // SAFETY: the caller guarantees `profile` points to `profile_len` readable
+    // bytes for this call; `bytes` rejects null pointers and oversized lengths.
     let Some(profile) = (unsafe { bytes(profile, profile_len, 64 * 1024) }) else {
         return -1;
     };
+    // SAFETY: the caller guarantees `geo_cache_dir` points to
+    // `geo_cache_dir_len` readable bytes; `bytes` rejects null and oversized input.
     let Some(cache_path) = (unsafe { bytes(geo_cache_dir, geo_cache_dir_len, 4096) }) else {
         return -1;
     };

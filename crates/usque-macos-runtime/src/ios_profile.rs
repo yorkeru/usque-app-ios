@@ -279,7 +279,7 @@ fn validate_dns_modes(object: &Map<String, Value>) -> Result<(), IosProfileError
     if !["tunnel", "localConfigured"].contains(&dns_mode) {
         return Err(IosProfileError::Unsupported);
     }
-    if bool_value(object, "kill_switch")? != true {
+    if !bool_value(object, "kill_switch")? {
         return Err(IosProfileError::Unsupported);
     }
     Ok(())

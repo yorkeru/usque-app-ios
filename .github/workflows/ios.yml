@@ -424,7 +424,8 @@ jobs:
           done
 
           export KEYCHAIN_PATH="$RUNNER_TEMP/usque-ios-signing.keychain-db"
-          export KEYCHAIN_PASSWORD="$(openssl rand -hex 24)"
+          KEYCHAIN_PASSWORD="$(openssl rand -hex 24)"
+          export KEYCHAIN_PASSWORD
           echo "KEYCHAIN_PATH=$KEYCHAIN_PATH" >> "$GITHUB_ENV"
           security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
           security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
@@ -453,10 +454,12 @@ jobs:
           EXT_PROFILE_NAME=$(plutil -extract Name raw -o - "$RUNNER_TEMP/usque-extension-profile.plist")
           cp "$RUNNER_TEMP/usque-app.mobileprovision" "$HOME/Library/MobileDevice/Provisioning Profiles/$APP_UUID.mobileprovision"
           cp "$RUNNER_TEMP/usque-extension.mobileprovision" "$HOME/Library/MobileDevice/Provisioning Profiles/$EXT_UUID.mobileprovision"
-          echo "IOS_APP_PROFILE_UUID=$APP_UUID" >> "$GITHUB_ENV"
-          echo "IOS_EXTENSION_PROFILE_UUID=$EXT_UUID" >> "$GITHUB_ENV"
-          echo "IOS_APP_PROFILE_NAME=$APP_PROFILE_NAME" >> "$GITHUB_ENV"
-          echo "IOS_EXTENSION_PROFILE_NAME=$EXT_PROFILE_NAME" >> "$GITHUB_ENV"
+          {
+            echo "IOS_APP_PROFILE_UUID=$APP_UUID"
+            echo "IOS_EXTENSION_PROFILE_UUID=$EXT_UUID"
+            echo "IOS_APP_PROFILE_NAME=$APP_PROFILE_NAME"
+            echo "IOS_EXTENSION_PROFILE_NAME=$EXT_PROFILE_NAME"
+          } >> "$GITHUB_ENV"
 
       - name: Archive and export IPA
         shell: bash
