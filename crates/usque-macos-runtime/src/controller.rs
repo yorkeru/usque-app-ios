@@ -101,10 +101,7 @@ impl Controller {
         if request.version != PROTOCOL_VERSION {
             return Err(ControlError::UnsupportedVersion);
         }
-        if request.operation_id.is_nil()
-            || request.session.session_id.is_nil()
-            || request.session.config_revision == 0
-        {
+        if request.operation_id.is_nil() || !request.session.is_valid() {
             return Err(ControlError::InvalidRequest);
         }
         let encoded =

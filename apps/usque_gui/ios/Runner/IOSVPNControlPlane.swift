@@ -13,9 +13,11 @@ final class IOSVPNControlPlane: NSObject, FlutterPlugin {
   private static let displayName = "Usque VPN"
   private static let startOptionKey = "runtime_start_envelope"
   private static let maximumStartEnvelopeBytes = 2 * 1024 * 1024
-  // Keep the final activation gate closed until signed-device route and leak
-  // validation has passed. The native lifecycle below is wired and testable.
-  static let runtimeActivationAllowed = false
+  // Only the explicitly marked unsigned device-test IPA may start a tunnel.
+  // The checked-in Runner/extension plists default this marker to "NO".
+  static var runtimeActivationAllowed: Bool {
+    Bundle.main.object(forInfoDictionaryKey: "USQUEDeviceTestBuild") as? String == "YES"
+  }
 
   static func register(with registrar: FlutterPluginRegistrar) {
     let channel = FlutterMethodChannel(

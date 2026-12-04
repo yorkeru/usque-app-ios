@@ -244,6 +244,7 @@ typedef _StatusView = ({
   bool alwaysOn,
   bool lockdown,
   bool connected,
+  String? warning,
   String? transport,
   String? family,
   FrontendSettings outputs,
@@ -275,6 +276,7 @@ class HomeStatusCard extends StatelessWidget {
       alwaysOn: app.snapshot.alwaysOn,
       lockdown: app.snapshot.platformLockdown,
       connected: app.snapshot.isConnected,
+      warning: app.snapshot.warning,
       transport: app.snapshot.transport,
       family: app.snapshot.addressFamily,
       outputs: app.activeProfile.frontends,
@@ -290,6 +292,9 @@ class HomeStatusCard extends StatelessWidget {
       view.transport,
       view.family,
     ].whereType<String>().where((value) => value.isNotEmpty).join(' · ');
+    final testWarning = view.warning?.startsWith('TEST BUILD ONLY:') == true
+        ? view.warning
+        : null;
     Widget value(String text, {Color? color}) => Text(
       text,
       textAlign: TextAlign.end,
@@ -373,6 +378,30 @@ class HomeStatusCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           ScenarioHomeLink(controller: controller, compact: true),
+          if (testWarning != null)
+            Padding(
+              key: const ValueKey('ios-device-test-warning'),
+              padding: const EdgeInsets.only(bottom: UsqueSpace.s),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(
+                    LucideIcons.triangleAlert,
+                    size: 18,
+                    color: statusToneColor(context, StatusTone.warning),
+                  ),
+                  const SizedBox(width: UsqueSpace.xs),
+                  Expanded(
+                    child: Text(
+                      testWarning,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: statusToneColor(context, StatusTone.warning),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
           for (var i = 0; i < rows.length; i++) ...[
             if (i > 0) const SizedBox(height: UsqueSpace.m),
             rows[i],

@@ -16,6 +16,12 @@ pub struct SessionKey {
     pub network_generation: u64,
 }
 
+impl SessionKey {
+    pub fn is_valid(&self) -> bool {
+        !self.session_id.is_nil() && self.config_revision > 0 && self.network_generation > 0
+    }
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SessionConfiguration {

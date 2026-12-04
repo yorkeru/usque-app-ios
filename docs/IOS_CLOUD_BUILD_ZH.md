@@ -2,15 +2,15 @@
 
 ## 先说明当前状态
 
-不需要自己的 Mac：仓库中的 GitHub Actions 会在 macOS runner 上编译 iOS App 和 Packet Tunnel 扩展。但导出可安装的签名 IPA 仍需要 Apple Developer 团队、分发证书私钥和两个匹配的 provisioning profile。签名文件必须由 App 所属的 Apple 团队提供，不能由本工程或云端替用户生成。
+不需要自己的 Mac：仓库中的 GitHub Actions 会在 macOS runner 上编译 iOS App 和 Packet Tunnel 扩展。这里有两种不同产物：正式签名导出需要 Apple Developer 团队、分发证书私钥和两个匹配的 provisioning profile；真机验收 IPA 则由 CI 打包为无签名测试包，之后由测试者自行签名。签名材料必须由 App 所属的 Apple 团队提供，不能由本工程或云端替用户生成。
 
-**当前产物仍不是已验证可用的 VPN。** Runner 已接入 Flutter `engine` / `engine_events`、有限 profile 管理和 Consumer WARP identity onboarding；Packet Tunnel 已接入一次性 Start envelope、Rust runtime 生命周期、双栈路由/DNS 和有界 packetFlow 桥。为保持 fail-closed，Engine 的 `connect` / `retry` 与底层 `ios_vpn.start` 都返回未验证错误，VPN 能力及生产 readiness 固定为 false；socket 目标发生在 `connect` 前，无法核验实际 peer。即使成功签名并导出 IPA，也不能把它当作已验收的 Usque VPN 客户端。CI 只能验证构建和源码契约，不能替代 iPhone 真机流量/泄漏测试。
+**测试 IPA 不是已验证可用的 VPN。** 普通 Runner 与扩展构建默认 fail-closed。只有真机验收 IPA 的打包步骤会在 app 和 Packet Tunnel 扩展中同时写入明确测试标记，以便用户实际尝试连接与检查设备流量；`production_capable` 与 `data_plane_ready` 仍固定为 false，且 UI 会显示测试警告。`includeAllNetworks` 外层流量处理、实际 peer、路由/DNS 泄漏及切网/睡眠/停止行为仍须真机验收。CI 只能验证构建和源码契约。
 
 ## 1. 将源码放到 GitHub
 
 把本工程源码上传/提交到你有权限的 GitHub 仓库。保留 `.github/workflows/ios.yml`、`tool/verify_ios_signing_profiles.py` 和 `tool/test_verify_ios_signing_profiles.py`。不要把 `.p12`、`.mobileprovision`、密码或 Base64 签名材料放进仓库。
 
-推送到 `main`、`dev` 或 `release/**`，或者打开相关 Pull Request，会自动运行无签名构建和源码验证。该自动任务只上传构建检查文件，不会生成可安装 IPA。
+推送到 `main`、`dev` 或 `release/**`，或者打开相关 Pull Request，会自动运行无签名构建和源码验证。一般自动任务只上传构建检查文件，不会生成 IPA；例外是 `release/ios-device-test-*` 验收分支，会额外打包一个仅供自签验收的无签名 IPA。
 
 ## 2. 准备 Apple Developer 签名资料
 
@@ -41,7 +41,7 @@
 
 在 macOS/Linux 上可分别用 `base64 -i 文件路径 | tr -d '\n'` 生成单行 Base64；不要把输出写进仓库、公开日志或聊天。GitHub Environment secret 会仅在签名 job 中读取。工作流会在签名前检查 profile 是否未过期、Team ID/显式 Bundle ID 是否匹配、是否有 Packet Tunnel、App Group 与共享 Keychain capability，以及导出类型和设备列表是否匹配。Keychain group 可以是显式共享 group，也可以由同 Team 前缀通配 entitlement 授予。
 
-## 4. 手动运行并取回 IPA
+## 4. 手动运行并取回正式签名 IPA
 
 1. 打开仓库 **Actions → iOS build → Run workflow**。
 2. 选择包含 iOS 工作流的分支。
@@ -54,6 +54,14 @@
 
 若 `ios-signing` Environment 要求人工审批，审批通过后签名 job 才会继续。配置校验失败时先按日志指出的 profile/Bundle ID/capability 修正；不要绕过签名或安全检查。
 
+## 5. 生成真机验收用的无签名 IPA
+
+1. 在 **Actions → iOS build → Run workflow** 选择包含当前 `ios.yml` 的分支，把 **Package an unsigned iOS device-test IPA** 设为 `true`；专用 `release/ios-device-test-*` 分支会在 push 时自动打包。
+2. 等待 `iOS source, Rust targets, and unsigned Xcode builds` job 成功，下载 `usque-ios-device-test-unsigned-ipa` artifact。
+3. 该包的主 App 名称为 **Usque TEST**，且 Runner 与 Packet Tunnel 均带有 test-only 标记；普通构建仍默认关闭 VPN 激活。用你自己的 Apple 团队、匹配的 App/扩展 provisioning profiles 和签名工具完成重签。
+4. 两份 profile 都必须允许 `packet-tunnel-provider` Network Extension entitlement，并匹配 Bundle ID、App Group 和共享 Keychain group。普通免费个人签名可能不具备此 entitlement；若系统拒绝安装或启动扩展，先确认 Apple Developer 能力/profile，而不要把该结果当作隧道验证。
+5. 安装后仅用于有计划的真机验收：检查实际 IPv4/IPv6 流量、DNS、隧道外泄、停止与切网/睡眠恢复。没有完成这些检查前，不要依赖它来保护日常流量，也不要将其称为可用 VPN。
+
 ## 当前交付边界
 
-目前可交付的是含 Runner Engine 通道、安全 Consumer identity 存储、Rust runtime/packetFlow 桥接及云端构建配置的 iOS 源码工程。此工作目录没有 GitHub 仓库连接或 Apple 签名资料，因此未触发远端签名构建或生成 IPA。虽然主 App 通道和 identity onboarding 已接入，VPN 连接仍被显式禁用；工程未经 Xcode、Apple 签名和真机流量/泄漏验证，不能视为已验收的 VPN。继续移植与验收清单见 `IOS_PORT.md`。
+源码已包含受双重 test-only 标记保护的 Packet Tunnel 启动路径；新版无签名验收 IPA 仅能由显式工作流输入或专用验收分支生成，并由测试者自行签名。需要等本轮 macOS Actions 成功后才能确认 IPA 的构建与打包；这里的本地 Rust、源码合约与工具测试不能替代 Xcode、签名或 iPhone 流量验证。IPv4/IPv6、DNS/隧道泄漏、停止、切网及睡眠恢复仍未完成真机验收，因此当前产物不能视为可用 VPN。继续移植与验收清单见 `IOS_PORT.md`。
