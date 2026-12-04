@@ -238,15 +238,9 @@ VPN, SOCKS5 and HTTP are enabled by default; system proxy is off. They share one
 
 [Zero Trust enrollment](docs/ZERO_TRUST_EXPERIMENTAL.md) is experimental. It uses
 an organization identity for the MASQUE Internet tunnel and does not provide full
-Cloudflare One™ Client compatibility. iOS, store distribution and a public CLI
-are outside this release's scope. The iOS source port now includes Flutter
-engine/event channels, restricted Consumer WARP identity onboarding, a shared
-Keychain broker, and a Rust Packet Tunnel runtime with a packetFlow bridge.
-VPN activation remains fail-closed: endpoint exclusions are IP-based rather
-than socket-specific, and signed-device traffic/leak validation has not run.
-This is not a usable VPN client; see the [iOS build and signing notes](docs/IOS_PORT.md).
+Cloudflare One™ Client compatibility. There is no production iOS or App Store release. The iOS source port includes Flutter engine/event channels, restricted Consumer WARP identity onboarding, a shared Keychain broker, and a Rust Packet Tunnel runtime with a packetFlow bridge. Ordinary builds remain fail-closed; only the explicitly marked device-test IPA can attempt a tunnel. Signed-device traffic and leak validation have not run, so this is not a usable VPN client. See the [iOS build and signing notes](docs/IOS_PORT.md).
 
-**iOS self-sign test build (not a usable VPN):** [Download the unsigned test IPA](https://github.com/yorkeru/usque-app-ios/releases/download/ios-self-sign-test-4efba93/usque-ios-self-sign-test-4efba93.ipa), built from commit `4efba93`. It must be signed by the tester; iOS VPN activation is still disabled (`IOS_RUNTIME_UNVERIFIED`), so it cannot establish a VPN tunnel or validate device traffic/leak protection.
+**iOS device-test IPA (not a usable VPN):** [Download the unsigned r2 test IPA](https://github.com/yorkeru/usque-app-ios/releases/download/ios-self-sign-test-2026-12-04-r2/usque-ios-device-test-2026-12-04-r2.ipa). SHA-256: `42e4d29c3ddd00f8dae7003186443fcb784bb684fdc86bfe1f96100630bcdf67`. The Home Screen name is **Usque TEST**. The r2 IPA has matching Runner/Packet Tunnel versions (`0.3.5`, build `31`); the extension ID/type, test markers and arm64 binaries were verified, and the app and extension are unsigned. Re-sign it with matching Runner and Packet Tunnel provisioning profiles that permit the Packet Tunnel entitlement. The previous release `ios-self-sign-test-2026-12-04` is superseded; do not install it. Real-device IPv4/IPv6 traffic, DNS/leaks, stop, network changes, and sleep/wake remain unverified; do not rely on this test IPA for everyday protection.
 
 ### macOS in v0.3.5
 
