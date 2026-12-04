@@ -986,7 +986,7 @@ class _BrandPane extends StatelessWidget {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: <Widget>[
                               Text(
-                                'Usque',
+                                'usque-ios',
                                 style: theme.textTheme.displayMedium?.copyWith(
                                   color: theme.colorScheme.onSurface,
                                 ),

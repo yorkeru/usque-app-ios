@@ -140,6 +140,14 @@ def main() -> int:
         "Packet Tunnel Info.plist must use Xcode target version settings for install placeholders",
     )
     require(
+        "title: 'usque-ios'" in (ROOT / "apps/usque_gui/lib/app.dart").read_text()
+        and app_info.get("CFBundleDisplayName") == "usque-ios"
+        and app_info.get("CFBundleName") == "usque-ios"
+        and extension_info.get("CFBundleDisplayName") == "usque-ios"
+        and 'private static let displayName = "usque-ios"' in control,
+        "iOS app, tunnel extension, and VPN settings must display usque-ios",
+    )
+    require(
         "IOSVPNControlPlane.register(with: registrar)" in app_delegate,
         "Flutter must register the iOS VPN control plugin",
     )
@@ -683,10 +691,11 @@ def main() -> int:
     require(
         "build_test_ipa:" in workflow
         and workflow.count(device_test_ipa_condition) == 2
-        and 'Set :CFBundleDisplayName "Usque TEST"' in workflow
+        and 'Set :CFBundleDisplayName "usque-ios TEST"' in workflow
         and "Payload/Runner.app/PlugIns/PacketTunnel.appex/Info.plist" in workflow
         and 'app.get("USQUEDeviceTestBuild") != "YES"' in workflow
         and 'extension.get("USQUEDeviceTestBuild") != "YES"' in workflow
+        and 'app.get("CFBundleDisplayName") != "usque-ios TEST"' in workflow
         and 'for key in ("CFBundleShortVersionString", "CFBundleVersion"):' in workflow
         and "extension.get(key) != value" in workflow
         and 'for bundle in "$app" "$extension"; do' in workflow

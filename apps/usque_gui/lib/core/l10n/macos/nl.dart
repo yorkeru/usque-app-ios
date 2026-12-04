@@ -2,7 +2,7 @@ const kMacDesktopNl = <String, String>{
   "macos_keychain_locked":
       "Maak verbinding om dit account in Sleutelhanger te ontgrendelen.",
   "macos_keychain_permission":
-      "Toegang tot het account is nog niet verleend. Klik op ‘Verbinden’ om het opnieuw te proberen en geef Usque toestemming om het account uit je inlogsleutelhanger te lezen.",
+      "Toegang tot het account is nog niet verleend. Klik op ‘Verbinden’ om het opnieuw te proberen en geef usque-ios toestemming om het account uit je inlogsleutelhanger te lezen.",
   "macos_service_title": "macOS-achtergrondvoorziening",
   "macos_service_admin_hint":
       "Voor het repareren van de voorziening, het herstellen van het netwerk en het verwijderen van de voorziening is toestemming van een beheerder nodig.",
@@ -11,15 +11,15 @@ const kMacDesktopNl = <String, String>{
       "Voorziening niet beschikbaar of niet compatibel",
   "macos_service_installed": "Geïnstalleerd",
   "macos_service_install_hint":
-      "TUN en de systeemproxy gebruiken deze voorziening. Geef als beheerder toestemming voor de installatie. Usque wordt daarna automatisch opnieuw geopend.",
+      "TUN en de systeemproxy gebruiken deze voorziening. Geef als beheerder toestemming voor de installatie. usque-ios wordt daarna automatisch opnieuw geopend.",
   "macos_service_refresh": "Status van de voorziening vernieuwen",
   "macos_service_more": "Meer acties voor de voorziening",
   "macos_service_status_failed":
       "Kan de status niet lezen. Vernieuw de status om het opnieuw te proberen.",
   "macos_service_relaunch_failed":
-      "De voorziening is geïnstalleerd. Controleer of het netwerk is hersteld, sluit Usque af en open de app opnieuw.",
+      "De voorziening is geïnstalleerd. Controleer of het netwerk is hersteld, sluit usque-ios af en open de app opnieuw.",
   "macos_service_helper_missing":
-      "Installeer Usque opnieuw met een pakket dat het installatieprogramma voor de voorziening bevat.",
+      "Installeer usque-ios opnieuw met een pakket dat het installatieprogramma voor de voorziening bevat.",
   "macos_service_version": "Versie",
   "macos_service_protected": "Netwerkbeveiliging is nog actief.",
   "macos_service_recovery": "Het netwerk is nog niet volledig hersteld.",
@@ -30,7 +30,7 @@ const kMacDesktopNl = <String, String>{
       "De voorafgaande netwerkcontrole is niet geslaagd.",
   "macos_service_failed":
       "De bewerking is niet voltooid. Je kunt het opnieuw proberen.",
-  "macos_service_restart": "Open Usque opnieuw om de wijziging toe te passen.",
+  "macos_service_restart": "Open usque-ios opnieuw om de wijziging toe te passen.",
   "macos_service_disconnect":
       "Verbreek de verbinding voordat je de voorziening wijzigt.",
   "macos_service_repair": "Repareren / bijwerken",
@@ -38,9 +38,9 @@ const kMacDesktopNl = <String, String>{
   "macos_service_restore": "Netwerk herstellen",
   "macos_service_uninstall": "Voorziening verwijderen",
   "macos_install_required":
-      "Sleep Usque naar de map Apps, open die kopie en probeer het opnieuw.",
+      "Sleep usque-ios naar de map Apps, open die kopie en probeer het opnieuw.",
   "macos_login_approval":
-      "Sta Usque toe in Systeeminstellingen → Algemeen → Inloggen en probeer het opnieuw.",
+      "Sta usque-ios toe in Systeeminstellingen → Algemeen → Inloggen en probeer het opnieuw.",
   "macos_login_failed":
       "macOS kon het inlogonderdeel niet wijzigen. Controleer de inlogonderdelen in Systeeminstellingen en probeer het opnieuw.",
   "macos_proxy_agent_required":

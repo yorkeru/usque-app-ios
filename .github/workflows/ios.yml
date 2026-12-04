@@ -283,7 +283,7 @@ jobs:
           test -d "$app"
           test -d "$extension"
           /usr/libexec/PlistBuddy -c 'Set :USQUEDeviceTestBuild YES' "$app/Info.plist"
-          /usr/libexec/PlistBuddy -c 'Set :CFBundleDisplayName "Usque TEST"' "$app/Info.plist"
+          /usr/libexec/PlistBuddy -c 'Set :CFBundleDisplayName "usque-ios TEST"' "$app/Info.plist"
           /usr/libexec/PlistBuddy -c 'Set :USQUEDeviceTestBuild YES' "$extension/Info.plist"
           python3 - "$app/Info.plist" "$extension/Info.plist" <<'PY'
           import plistlib
@@ -337,7 +337,7 @@ jobs:
                   raise SystemExit("Runner is not explicitly marked as a device-test build")
               if extension.get("USQUEDeviceTestBuild") != "YES":
                   raise SystemExit("Packet Tunnel is not explicitly marked as a device-test build")
-              if app.get("CFBundleDisplayName") != "Usque TEST":
+              if app.get("CFBundleDisplayName") != "usque-ios TEST":
                   raise SystemExit("Test build display name is missing")
               if extension.get("CFBundleIdentifier") != "io.github.georgexie2333.usque.PacketTunnel":
                   raise SystemExit("Unexpected Packet Tunnel bundle identifier")

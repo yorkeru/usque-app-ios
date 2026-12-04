@@ -10,7 +10,7 @@ final class IOSVPNControlPlane: NSObject, FlutterPlugin {
   private static let channelName = "io.github.georgexie2333.usque/ios_vpn"
   private static let extensionBundleIdentifier =
     "io.github.georgexie2333.usque.PacketTunnel"
-  private static let displayName = "Usque VPN"
+  private static let displayName = "usque-ios"
   private static let startOptionKey = "runtime_start_envelope"
   private static let maximumStartEnvelopeBytes = 2 * 1024 * 1024
   // Both the app and its embedded Network Extension must be the explicitly
