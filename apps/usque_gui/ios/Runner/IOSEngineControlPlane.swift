@@ -2,10 +2,66 @@ import Flutter
 import Foundation
 import NetworkExtension
 import Security
+import UIKit
+
+enum IOSOnboardingDiagnosticsReport {
+  private static let allowedPhases: Set<String> = [
+    "idle", "submitting", "reconciling", "ready", "interrupted", "failed", "unavailable",
+  ]
+  private static let allowedFailureCategories: Set<String> = [
+    "invalid_request", "registration_failed", "secure_storage_failed",
+    "local_persistence_failed", "unsupported_operation", "setup_recovery_required",
+    "interrupted", "engine_or_timeout", "other", "unknown",
+  ]
+
+  static func make(supportContext: Any?) -> [String: Any] {
+    let context = supportContext as? [String: Any] ?? [:]
+    let os = ProcessInfo.processInfo.operatingSystemVersion
+    let phase = context["onboarding_phase"] as? String ?? ""
+    let category = context["failure_category"] as? String ?? ""
+    var onboarding: [String: Any] = [
+      "phase": allowedPhases.contains(phase) ? phase : "unknown",
+      "failure_category": allowedFailureCategories.contains(category) ? category : "unknown",
+      "step": NSNull(),
+    ]
+    if let step = context["onboarding_step"] as? Int, (0...3).contains(step) {
+      onboarding["step"] = step
+    }
+    if let complete = context["onboarding_complete"] as? Bool {
+      onboarding["complete"] = complete
+    }
+    let formatter = ISO8601DateFormatter()
+    formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+    return [
+      "schema_version": 1,
+      "generated_at_utc": formatter.string(from: Date()),
+      "app": [
+        "version": Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "unknown",
+        "build": Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "unknown",
+      ],
+      "system": [
+        "name": "iOS",
+        "version": "\(os.majorVersion).\(os.minorVersion).\(os.patchVersion)",
+      ],
+      "onboarding": onboarding,
+      "privacy": [
+        "automatic_upload": false,
+        "included_fields": [
+          "schema_version", "generated_at_utc", "app_version", "app_build", "ios_version",
+          "onboarding_phase", "onboarding_step", "failure_category", "onboarding_complete",
+        ],
+        "excluded_fields": [
+          "account_names_or_ids", "credentials_and_keys", "zero_trust_links", "profile_settings",
+          "network_addresses", "raw_error_text", "logs",
+        ],
+      ],
+    ]
+  }
+}
 
 /// Main-app engine bridge. The Network Extension lifecycle is wired, but VPN
 /// activation remains gated until signed-device route/leak validation passes.
-final class IOSEngineControlPlane: NSObject, FlutterPlugin, FlutterStreamHandler {
+final class IOSEngineControlPlane: NSObject, FlutterPlugin, FlutterStreamHandler, UIDocumentPickerDelegate {
   private static let channelName = "io.github.georgexie2333.usque/engine"
   private static let eventChannelName = "io.github.georgexie2333.usque/engine_events"
   private static let extensionBundleIdentifier = "io.github.georgexie2333.usque.PacketTunnel"
@@ -17,6 +73,8 @@ final class IOSEngineControlPlane: NSObject, FlutterPlugin, FlutterStreamHandler
 
   private var eventSink: FlutterEventSink?
   private var eventTimer: Timer?
+  private var pendingDiagnosticsResult: FlutterResult?
+  private var pendingDiagnosticsTemporaryURL: URL?
   private let lifecycleStateQueue = DispatchQueue(
     label: "io.github.georgexie2333.usque.engine.lifecycle"
   )
@@ -69,6 +127,8 @@ final class IOSEngineControlPlane: NSObject, FlutterPlugin, FlutterStreamHandler
       registerIdentity(call.arguments, result: result)
     case "getInitialIdentityState":
       initialIdentityState(call.arguments, result: result)
+    case "exportDiagnostics":
+      exportDiagnostics(call.arguments, result: result)
     case "provisionIdentity":
       var args = call.arguments as? [String: Any] ?? [:]
       args["operation_id"] = UUID().uuidString.lowercased()
@@ -112,6 +172,99 @@ final class IOSEngineControlPlane: NSObject, FlutterPlugin, FlutterStreamHandler
     eventTimer = nil
     eventSink = nil
     return nil
+  }
+
+  private func exportDiagnostics(_ arguments: Any?, result: @escaping FlutterResult) {
+    guard pendingDiagnosticsResult == nil else {
+      result(FlutterError(
+        code: "IOS_DIAGNOSTICS_EXPORT_IN_PROGRESS",
+        message: "A diagnostic report is already being saved.",
+        details: nil
+      ))
+      return
+    }
+    let context = (arguments as? [String: Any])?["support_context"]
+    let report = IOSOnboardingDiagnosticsReport.make(supportContext: context)
+    guard JSONSerialization.isValidJSONObject(report),
+          let data = try? JSONSerialization.data(withJSONObject: report, options: [.prettyPrinted, .sortedKeys]) else {
+      result(FlutterError(
+        code: "IOS_DIAGNOSTICS_EXPORT_FAILED",
+        message: "The local diagnostic report could not be prepared.",
+        details: nil
+      ))
+      return
+    }
+    let timestamp = Int(Date().timeIntervalSince1970 * 1000)
+    let url = FileManager.default.temporaryDirectory
+      .appendingPathComponent("usque-ios-diagnostics-\(timestamp).json")
+    do {
+      try data.write(to: url, options: .atomic)
+    } catch {
+      result(FlutterError(
+        code: "IOS_DIAGNOSTICS_EXPORT_FAILED",
+        message: "The local diagnostic report could not be written.",
+        details: nil
+      ))
+      return
+    }
+    pendingDiagnosticsResult = result
+    pendingDiagnosticsTemporaryURL = url
+    DispatchQueue.main.async {
+      guard let presenter = self.topmostViewController() else {
+        self.finishDiagnosticsExport(
+          path: nil,
+          error: FlutterError(
+            code: "IOS_DIAGNOSTICS_EXPORT_UNAVAILABLE",
+            message: "The save location picker is unavailable.",
+            details: nil
+          )
+        )
+        return
+      }
+      let picker: UIDocumentPickerViewController
+      if #available(iOS 14.0, *) {
+        picker = UIDocumentPickerViewController(forExporting: [url], asCopy: true)
+      } else {
+        picker = UIDocumentPickerViewController(url: url, in: .exportToService)
+      }
+      picker.delegate = self
+      picker.shouldShowFileExtensions = true
+      presenter.present(picker, animated: true)
+    }
+  }
+
+  private func topmostViewController() -> UIViewController? {
+    let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+    let root = scenes.flatMap { $0.windows }.first(where: { $0.isKeyWindow })?.rootViewController
+    var top = root
+    while let presented = top?.presentedViewController {
+      top = presented
+    }
+    return top
+  }
+
+  private func finishDiagnosticsExport(path: String?, error: FlutterError? = nil) {
+    let completion = pendingDiagnosticsResult
+    let temporaryURL = pendingDiagnosticsTemporaryURL
+    pendingDiagnosticsResult = nil
+    pendingDiagnosticsTemporaryURL = nil
+    if let temporaryURL {
+      try? FileManager.default.removeItem(at: temporaryURL)
+    }
+    guard let completion else { return }
+    if let error {
+      completion(error)
+    } else {
+      completion(path)
+    }
+  }
+
+  func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+    finishDiagnosticsExport(path: urls.first?.path)
+  }
+
+  func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
+    finishDiagnosticsExport(path: nil)
   }
 
   private func enqueueLifecycleOperation(_ operation: @escaping () -> Void) {

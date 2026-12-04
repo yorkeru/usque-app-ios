@@ -274,7 +274,10 @@ abstract interface class EngineClient {
 
   Future<ConnectionTimeline> getConnectionTimeline();
 
-  Future<String?> exportDiagnostics({String? diagnosticSessionId});
+  Future<String?> exportDiagnostics({
+    String? diagnosticSessionId,
+    Map<String, Object?>? supportContext,
+  });
 
   Future<UpdateCheckResult> checkForUpdates({bool manual = true});
 
@@ -1079,10 +1082,13 @@ class MethodChannelEngineClient
   }
 
   @override
-  Future<String?> exportDiagnostics({String? diagnosticSessionId}) =>
-      _invoke<String>('exportDiagnostics', <String, Object?>{
-        'diagnostic_session_id': ?diagnosticSessionId,
-      });
+  Future<String?> exportDiagnostics({
+    String? diagnosticSessionId,
+    Map<String, Object?>? supportContext,
+  }) => _invoke<String>('exportDiagnostics', <String, Object?>{
+    'diagnostic_session_id': ?diagnosticSessionId,
+    'support_context': ?supportContext,
+  });
 
   @override
   Future<UpdateCheckResult> checkForUpdates({bool manual = true}) async {

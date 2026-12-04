@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' show lerpDouble;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
@@ -14,6 +15,7 @@ import '../models/onboarding_models.dart';
 import '../state/app_controller.dart';
 import '../widgets/common.dart';
 import '../widgets/controller_selector.dart';
+import '../widgets/diagnostics/diagnostic_export_panel.dart';
 import '../widgets/external_link.dart';
 import '../widgets/linux_service_section.dart';
 import '../widgets/macos_service_section.dart';
@@ -441,11 +443,66 @@ class _OnboardingScreenState extends State<OnboardingScreen>
             spacing: 0,
             child: widget.controller.lastError == null
                 ? null
-                : WarningBanner(
-                    title: strings.get('setup_failed'),
-                    message: widget.controller.lastError!,
-                    danger: true,
-                    onDismiss: widget.controller.clearError,
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: <Widget>[
+                      WarningBanner(
+                        title: strings.get('setup_failed'),
+                        message: widget.controller.lastError!,
+                        danger: true,
+                        onDismiss: widget.controller.clearError,
+                      ),
+                      if (_step == _stepCount - 1) ...<Widget>[
+                        const SizedBox(height: 10),
+                        Align(
+                          alignment: AlignmentDirectional.centerEnd,
+                          child: AnimatedBuilder(
+                            animation: widget.controller.diagnostics,
+                            builder: (context, _) {
+                              final exporting =
+                                  widget.controller.diagnostics.exporting;
+                              return OutlinedButton.icon(
+                                key: const ValueKey(
+                                  'onboarding-export-diagnostics',
+                                ),
+                                onPressed:
+                                    exporting ||
+                                        widget.controller.busy ||
+                                        widget
+                                            .controller
+                                            .onboardingOperationPending
+                                    ? null
+                                    : () {
+                                        final supportContext =
+                                            defaultTargetPlatform ==
+                                                TargetPlatform.iOS
+                                            ? widget
+                                                  .controller
+                                                  .onboardingDiagnosticContext
+                                            : null;
+                                        unawaited(
+                                          exportDiagnosticsWithConsent(
+                                            context,
+                                            widget.controller,
+                                            supportContext: supportContext,
+                                          ),
+                                        );
+                                      },
+                                icon: exporting
+                                    ? const SizedBox.square(
+                                        dimension: 17,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                        ),
+                                      )
+                                    : const Icon(LucideIcons.fileArchive),
+                                label: Text(strings.get('export_diagnostics')),
+                              );
+                            },
+                          ),
+                        ),
+                      ],
+                    ],
                   ),
           ),
           if (!layout.pinned) ...<Widget>[const SizedBox(height: 28), footer],

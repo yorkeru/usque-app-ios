@@ -187,6 +187,18 @@ jobs:
             exit "$status"
           fi
 
+      - name: Run iOS native unit tests on an available simulator
+        shell: bash
+        run: |
+          set -euo pipefail
+          simulator_id="$(xcrun simctl list devices available --json | python3 -c 'import json,sys; data=json.load(sys.stdin); devices=(device for runtime in data["devices"].values() for device in runtime if device.get("isAvailable") and device["name"].startswith("iPhone")); print(next(devices)["udid"])')"
+          xcodebuild test \
+            -workspace apps/usque_gui/ios/Runner.xcworkspace \
+            -scheme Runner \
+            -destination "id=$simulator_id" \
+            -derivedDataPath "$RUNNER_TEMP/usque-ios-xctest-derived" \
+            CODE_SIGNING_ALLOWED=NO
+
       - name: Build unsigned iOS device app and Packet Tunnel extension
         working-directory: apps/usque_gui
         run: flutter build ios --release --no-codesign --no-pub

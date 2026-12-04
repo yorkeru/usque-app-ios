@@ -416,7 +416,7 @@ class DiagnosticsController extends ChangeNotifier {
     _timelineRefreshTimer = null;
   }
 
-  Future<String?> export() async {
+  Future<String?> export({Map<String, Object?>? supportContext}) async {
     final generation = _dataGeneration;
     if (_resetting) return null;
     if (exporting) {
@@ -428,6 +428,7 @@ class DiagnosticsController extends ChangeNotifier {
     try {
       final destination = await _engine.exportDiagnostics(
         diagnosticSessionId: session?.sessionId,
+        supportContext: supportContext,
       );
       if (!_disposed && generation == _dataGeneration && destination != null) {
         lastExportPath = destination;

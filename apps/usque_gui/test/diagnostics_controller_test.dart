@@ -78,7 +78,10 @@ class DiagnosticsEngineStub implements EngineClient {
   }
 
   @override
-  Future<String?> exportDiagnostics({String? diagnosticSessionId}) async {
+  Future<String?> exportDiagnostics({
+    String? diagnosticSessionId,
+    Map<String, Object?>? supportContext,
+  }) async {
     exportCalls += 1;
     return 'test-diagnostics.zip';
   }

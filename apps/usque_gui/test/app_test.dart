@@ -196,6 +196,8 @@ class FakeEngineClient
   int zeroTrustCancelCount = 0;
   bool failProfileIdentityCreation = false;
   bool failProfileUpsert = false;
+  int exportDiagnosticsCalls = 0;
+  Map<String, Object?>? lastExportSupportContext;
   final List<String> calls = <String>[];
   UsqueProfile? lastConnectedProfile;
   EngineSnapshot current = const EngineSnapshot();
@@ -663,8 +665,16 @@ class FakeEngineClient
       const ConnectionTimeline();
 
   @override
-  Future<String?> exportDiagnostics({String? diagnosticSessionId}) async =>
-      'test-diagnostics.zip';
+  Future<String?> exportDiagnostics({
+    String? diagnosticSessionId,
+    Map<String, Object?>? supportContext,
+  }) async {
+    exportDiagnosticsCalls++;
+    lastExportSupportContext = supportContext == null
+        ? null
+        : Map<String, Object?>.unmodifiable(supportContext);
+    return 'test-diagnostics.zip';
+  }
 
   @override
   Future<UpdateCheckResult> checkForUpdates({bool manual = true}) async {
@@ -3251,78 +3261,140 @@ void main() {
     expect(engine.lastZeroTrustCallback, isNull);
   });
 
-  testWidgets('failed onboarding clears the one-time Zero Trust callback', (
-    tester,
-  ) async {
-    tester.view.devicePixelRatio = 1;
-    tester.view.physicalSize = const Size(1280, 1000);
-    addTearDown(tester.view.resetDevicePixelRatio);
-    addTearDown(tester.view.resetPhysicalSize);
-    SharedPreferences.setMockInitialValues(<String, Object>{});
-    final engine = FakeEngineClient()..failProfileIdentityCreation = true;
-    final controller = AppController(engine);
-    await controller.initialize();
-    addTearDown(controller.dispose);
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: UsqueTheme.light(),
-        home: OnboardingScreen(controller: controller),
-      ),
-    );
-    await tester.pumpAndSettle();
-    await advanceToOnboardingIdentity(tester);
-    await tester.tap(find.text('Cloudflare Zero Trust'));
-    await tester.pumpAndSettle();
-    await tester.enterText(
-      find.widgetWithText(TextField, 'Organization team name'),
-      'Example-Team',
-    );
-    await tester.enterText(
-      find.widgetWithText(TextField, 'Login return link'),
-      'com.cloudflare.warp://example-team.cloudflareaccess.com/auth?token=one-time',
-    );
-    await tester.pump();
+  testWidgets(
+    'failed onboarding clears the callback and offers sanitized diagnostics export',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(1280, 1000);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+      final engine = FakeEngineClient()..failProfileIdentityCreation = true;
+      final controller = AppController(engine);
+      await controller.initialize();
+      addTearDown(controller.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: UsqueTheme.light(),
+          home: OnboardingScreen(controller: controller),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await advanceToOnboardingIdentity(tester);
+      await tester.tap(find.text('Cloudflare Zero Trust'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Organization team name'),
+        'Example-Team',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Login return link'),
+        'com.cloudflare.warp://example-team.cloudflareaccess.com/auth?token=one-time',
+      );
+      await tester.pump();
 
-    await tester.tap(find.text('Finish setup'));
-    await tester.pumpAndSettle();
+      await tester.tap(find.text('Finish setup'));
+      await tester.pumpAndSettle();
 
-    expect(controller.onboardingComplete, isFalse);
-    expect(
-      find.text(AppStrings(LocalePreference.english).get('operation_failed')),
-      findsOneWidget,
-    );
-    expect(find.text('Registration failed.'), findsNothing);
-    expect(
-      tester
-          .widget<TextField>(
-            find.widgetWithText(TextField, 'Organization team name'),
-          )
-          .controller
-          ?.text,
-      'example-team',
-    );
-    expect(
-      tester
-          .widget<TextField>(
-            find.widgetWithText(TextField, 'Login return link'),
-          )
-          .controller
-          ?.text,
-      isEmpty,
-    );
-    expect(engine.zeroTrustCancelCount, greaterThan(0));
-    expect(
-      tester
-          .widget<TextButton>(
-            find.widgetWithText(
-              TextButton,
-              controller.strings.get('onboarding_retry_registration'),
-            ),
-          )
-          .onPressed,
-      isNull,
-    );
-  });
+      expect(controller.onboardingComplete, isFalse);
+      expect(
+        find.text(AppStrings(LocalePreference.english).get('operation_failed')),
+        findsOneWidget,
+      );
+      expect(find.text('Registration failed.'), findsNothing);
+      expect(
+        tester
+            .widget<TextField>(
+              find.widgetWithText(TextField, 'Organization team name'),
+            )
+            .controller
+            ?.text,
+        'example-team',
+      );
+      expect(
+        tester
+            .widget<TextField>(
+              find.widgetWithText(TextField, 'Login return link'),
+            )
+            .controller
+            ?.text,
+        isEmpty,
+      );
+      expect(engine.zeroTrustCancelCount, greaterThan(0));
+      expect(
+        tester
+            .widget<TextButton>(
+              find.widgetWithText(
+                TextButton,
+                controller.strings.get('onboarding_retry_registration'),
+              ),
+            )
+            .onPressed,
+        isNull,
+      );
+      final exportButton = find.byKey(
+        const ValueKey('onboarding-export-diagnostics'),
+      );
+      expect(exportButton, findsOneWidget);
+      final provisionsBeforeExport = engine.calls
+          .where((call) => call == 'provision')
+          .length;
+      final previousPlatform = debugDefaultTargetPlatformOverride;
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+
+      try {
+        await tester.ensureVisible(exportButton);
+        await tester.tap(exportButton);
+        await tester.pumpAndSettle();
+        expect(
+          find.text(controller.strings.get('diag_export_included')),
+          findsOneWidget,
+        );
+        await tester.tap(
+          find.widgetWithText(TextButton, controller.strings.get('cancel')),
+        );
+        await tester.pumpAndSettle();
+        expect(engine.exportDiagnosticsCalls, 0);
+
+        await tester.tap(exportButton);
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.widgetWithText(FilledButton, controller.strings.get('save')),
+        );
+        await tester.pumpAndSettle();
+      } finally {
+        debugDefaultTargetPlatformOverride = previousPlatform;
+      }
+
+      expect(engine.exportDiagnosticsCalls, 1);
+      expect(
+        engine.lastExportSupportContext,
+        containsPair('onboarding_complete', false),
+      );
+      expect(engine.lastExportSupportContext?['onboarding_step'], 3);
+      expect(
+        engine.lastExportSupportContext?['failure_category'],
+        'registration_failed',
+      );
+      expect(
+        engine.lastExportSupportContext!.keys.toSet().intersection(<String>{
+          'profile_id',
+          'callback_uri',
+          'raw_error',
+        }),
+        isEmpty,
+      );
+      expect(
+        engine.calls.where((call) => call == 'provision').length,
+        provisionsBeforeExport,
+      );
+      expect(controller.onboardingComplete, isFalse);
+      expect(
+        (await SharedPreferences.getInstance()).getBool('onboarding_complete'),
+        isNot(true),
+      );
+    },
+  );
 
   testWidgets('onboarding consumes an automatic Zero Trust callback', (
     tester,

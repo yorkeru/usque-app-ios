@@ -155,6 +155,7 @@ def main() -> int:
     for method in (
         'case "getCapabilities"',
         'case "snapshot"',
+        'case "exportDiagnostics"',
         'case "connect"',
         'case "retry"',
         'case "initializeIdentity"',
@@ -170,6 +171,20 @@ def main() -> int:
         "Self.flutterError(" in engine
         and "private static func flutterError(code: String, message: String) -> FlutterError" in engine,
         "IOSEngineControlPlane must define its own FlutterError helper",
+    )
+    require(
+        "UIDocumentPickerDelegate" in engine
+        and "UIDocumentPickerViewController(forExporting: [url], asCopy: true)" in engine
+        and "IOSOnboardingDiagnosticsReport.make(supportContext: context)" in engine
+        and "allowedPhases: Set<String>" in engine
+        and "allowedFailureCategories: Set<String>" in engine
+        and 'code: "IOS_DIAGNOSTICS_EXPORT_IN_PROGRESS"' in engine
+        and 'code: "IOS_DIAGNOSTICS_EXPORT_FAILED"' in engine
+        and "func documentPickerWasCancelled" in engine
+        and "finishDiagnosticsExport(path: nil)" in engine
+        and "try? FileManager.default.removeItem(at: temporaryURL)" in engine
+        and '"automatic_upload": false' in engine,
+        "iOS diagnostics must export an allowlisted local file and handle repeat, failure, cancel, and cleanup paths",
     )
     require(
         '"vpn": IOSVPNControlPlane.runtimeActivationAllowed' in engine

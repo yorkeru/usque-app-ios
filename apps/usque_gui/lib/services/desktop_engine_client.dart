@@ -815,7 +815,10 @@ class DesktopEngineClient
   }
 
   @override
-  Future<String?> exportDiagnostics({String? diagnosticSessionId}) async {
+  Future<String?> exportDiagnostics({
+    String? diagnosticSessionId,
+    Map<String, Object?>? supportContext,
+  }) async {
     final destination = await _transport.selectDiagnosticsDestination();
     if (destination == null || destination.isEmpty) {
       return null;
