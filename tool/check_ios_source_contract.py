@@ -135,6 +135,11 @@ def main() -> int:
     rust_build = (ROOT / "tool/build_ios_rust.sh").read_text()
 
     require(
+        extension_info.get("CFBundleShortVersionString") == "$(FLUTTER_BUILD_NAME)"
+        and extension_info.get("CFBundleVersion") == "$(FLUTTER_BUILD_NUMBER)",
+        "Packet Tunnel Info.plist must expand direct Flutter version variables for install placeholders",
+    )
+    require(
         "IOSVPNControlPlane.register(with: registrar)" in app_delegate,
         "Flutter must register the iOS VPN control plugin",
     )
@@ -645,12 +650,14 @@ def main() -> int:
         and 'Payload/Runner.app/PlugIns/PacketTunnel.appex/Info.plist' in workflow
         and 'app.get("USQUEDeviceTestBuild") != "YES"' in workflow
         and 'extension.get("USQUEDeviceTestBuild") != "YES"' in workflow
+        and 'for key in ("CFBundleShortVersionString", "CFBundleVersion"):' in workflow
+        and 'extension.get(key) != value' in workflow
         and 'for bundle in "$app" "$extension"; do' in workflow
         and '/usr/bin/codesign -dv --verbose=2 "$bundle"' in workflow
         and 'Payload/Runner.app/_CodeSignature/' in workflow
         and 'Payload/Runner.app/PlugIns/PacketTunnel.appex/_CodeSignature/' in workflow
         and "usque-ios-device-test-unsigned-ipa" in workflow,
-        "the explicit device-test workflow must mark, package and upload an unsigned app/extension bundle while allowing nested framework signatures",
+        "the explicit device-test workflow must validate test markers, matching version metadata and unsigned app/extension bundles while allowing nested framework signatures",
     )
     require(
         "app.snapshot.warning" in home_phone

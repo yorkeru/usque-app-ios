@@ -250,6 +250,23 @@ jobs:
           /usr/libexec/PlistBuddy -c 'Set :USQUEDeviceTestBuild YES' "$app/Info.plist"
           /usr/libexec/PlistBuddy -c 'Set :CFBundleDisplayName "Usque TEST"' "$app/Info.plist"
           /usr/libexec/PlistBuddy -c 'Set :USQUEDeviceTestBuild YES' "$extension/Info.plist"
+          python3 - "$app/Info.plist" "$extension/Info.plist" <<'PY'
+          import plistlib
+          import sys
+
+          app_path, extension_path = sys.argv[1:]
+          with open(app_path, "rb") as source:
+              app_info = plistlib.load(source)
+          with open(extension_path, "rb") as source:
+              extension_info = plistlib.load(source)
+          for key in ("CFBundleShortVersionString", "CFBundleVersion"):
+              value = app_info.get(key)
+              if not isinstance(value, str) or not value.strip():
+                  raise SystemExit(f"Runner is missing required version metadata: {key}")
+              extension_info[key] = value
+          with open(extension_path, "wb") as output:
+              plistlib.dump(extension_info, output, fmt=plistlib.FMT_XML)
+          PY
           test "$(/usr/libexec/PlistBuddy -c 'Print :USQUEDeviceTestBuild' "$app/Info.plist")" = YES
           test "$(/usr/libexec/PlistBuddy -c 'Print :USQUEDeviceTestBuild' "$extension/Info.plist")" = YES
           for bundle in "$app" "$extension"; do
@@ -289,6 +306,12 @@ jobs:
                   raise SystemExit("Test build display name is missing")
               if extension.get("CFBundleIdentifier") != "io.github.georgexie2333.usque.PacketTunnel":
                   raise SystemExit("Unexpected Packet Tunnel bundle identifier")
+              for key in ("CFBundleShortVersionString", "CFBundleVersion"):
+                  value = app.get(key)
+                  if not isinstance(value, str) or not value.strip():
+                      raise SystemExit(f"Runner is missing required version metadata: {key}")
+                  if extension.get(key) != value:
+                      raise SystemExit(f"Packet Tunnel version metadata does not match Runner: {key}")
               if extension.get("NSExtension", {}).get("NSExtensionPointIdentifier") != "com.apple.networkextension.packet-tunnel":
                   raise SystemExit("Unexpected Network Extension point")
               signature_roots = (
