@@ -135,9 +135,9 @@ def main() -> int:
     rust_build = (ROOT / "tool/build_ios_rust.sh").read_text()
 
     require(
-        extension_info.get("CFBundleShortVersionString") == "$(MARKETING_VERSION)"
-        and extension_info.get("CFBundleVersion") == "$(CURRENT_PROJECT_VERSION)",
-        "Packet Tunnel Info.plist must use Xcode target version settings for install placeholders",
+        extension_info.get("CFBundleShortVersionString") == "$(FLUTTER_BUILD_NAME)"
+        and extension_info.get("CFBundleVersion") == "$(FLUTTER_BUILD_NUMBER)",
+        "Packet Tunnel Info.plist must directly use Flutter build version variables for install placeholders",
     )
     require(
         "title: 'usque-ios'" in (ROOT / "apps/usque_gui/lib/app.dart").read_text()
