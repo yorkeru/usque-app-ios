@@ -3,34 +3,22 @@ resolver = "2"
 # The frozen dependency keeps upstream formatting and its own test manifest.
 exclude = ["third_party/quiche-0.30.1", "third_party/ts_netstack_smoltcp-0.7.1", "third_party/smoltcp-0.14.0"]
 members = [
-    "crates/usque-agent",
-    "crates/usque-android",
     "crates/usque-core",
-    "crates/usque-engine",
     "crates/usque-geo",
-    "crates/usque-ipc",
     "crates/usque-macos-runtime",
     "crates/usque-openvpn",
     "crates/usque-platform",
     "crates/usque-protocol",
     "crates/usque-transport",
-    "crates/usque-update",
-    "crates/usque-uninstall",
 ]
 default-members = [
-    "crates/usque-agent",
-    "crates/usque-android",
     "crates/usque-core",
-    "crates/usque-engine",
     "crates/usque-geo",
-    "crates/usque-ipc",
     "crates/usque-macos-runtime",
     "crates/usque-openvpn",
     "crates/usque-platform",
     "crates/usque-protocol",
     "crates/usque-transport",
-    "crates/usque-update",
-    "crates/usque-uninstall",
 ]
 
 [workspace.package]

@@ -18,7 +18,7 @@ inside WARP; failure never falls back to the physical network. Retained VPN
 protection or unfinished proxy cleanup must be disconnected/recovered before a
 new temporary connection can start. Cached lists, preparation and favorites
 remain available offline. System TUN remains unavailable in the ad-hoc build;
-see the [macOS follow-up and validation limits](MACOS_VPN_GATE_TUN_FOLLOWUP.md).
+see the macOS follow-up and validation limits.
 
 ## Set up an exit
 
@@ -32,7 +32,7 @@ see the [macOS follow-up and validation limits](MACOS_VPN_GATE_TUN_FOLLOWUP.md).
 A terminal VPN Gate failure disconnects the whole chain. On Android, ordinary
 network access resumes after the VPN ends unless system blocking is enabled.
 To keep apps blocked, enable both **Always-on VPN** and **Block connections
-without VPN** as described in [Android setup](INSTALLATION.md#keep-apps-blocked-when-the-vpn-ends).
+without VPN** as described in Android setup.
 Your explicit direct-routing exceptions continue to apply.
 Selecting a server while **Enable chain proxy** is off also turns the switch on
 in the draft; nothing changes until you apply. The directory remains browsable

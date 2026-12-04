@@ -524,7 +524,8 @@ const Map<String, String> kZhHkCatalog = <String, String>{
   'diag_fail_DIAGNOSTIC_DEPENDENCY_FAILED': '診斷依賴項失敗',
   'diag_fail_INTERNAL': '內部錯誤',
   'diag_fix_try_http2': '請開啟「設定 → 進階網絡設定」，選擇 HTTP/2 並套用變更，再重新連接。',
-  'diag_fix_check_physical_network': '請確認不使用 usque-ios 時 Wi-Fi 或流動網絡能正常上網，再重新連線。',
+  'diag_fix_check_physical_network':
+      '請確認不使用 usque-ios 時 Wi-Fi 或流動網絡能正常上網，再重新連線。',
   'diag_fix_refresh_or_replace_identity':
       '請開啟「帳戶 → 設定 WARP 帳戶」，重新登入或建立新帳戶，再連接。',
   'diag_fix_replace_identity': '請開啟「帳戶 → 設定 WARP 帳戶」，重新登入或匯入有效的登入資料。',

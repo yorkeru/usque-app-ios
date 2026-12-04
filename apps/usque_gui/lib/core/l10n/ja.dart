@@ -40,7 +40,8 @@ const Map<String, String> kJaCatalog = <String, String>{
   'tray_disconnect_profile': '現在のアカウントを切断',
   'tray_disconnect_exit': '切断して終了',
   'notice_connection_interrupted': '接続が中断されました。usque-ios が復旧を試みています。',
-  'notice_connection_failed': 'usque-ios は接続を維持できませんでした。詳細は usque-ios を開いて確認してください。',
+  'notice_connection_failed':
+      'usque-ios は接続を維持できませんでした。詳細は usque-ios を開いて確認してください。',
   'notice_connection_restored': '接続が復旧しました。',
   'notice_kill_switch_blocking':
       '接続が復旧するか切断するまで、Kill Switch がネットワーク通信をブロックしています。',
@@ -376,7 +377,8 @@ const Map<String, String> kJaCatalog = <String, String>{
   'bypass_countries': '国・地域',
   'bypass_targets_hint':
       '1行にCIDR、IPまたはドメインを入力。ドメインは全サブドメインを含みます。独自の暗号化DNSを使うアプリはIPのみで判定します。',
-  'bypass_unsupported': 'このバージョンの usque-ios はカスタムバイパス対象に対応していません。「設定」で更新を確認してください。',
+  'bypass_unsupported':
+      'このバージョンの usque-ios はカスタムバイパス対象に対応していません。「設定」で更新を確認してください。',
   'bypass_limit': 'アドレス規則とドメインはそれぞれ最大256件です。',
   'bypass_line_error': '{line}行目: {reason}',
   'bypass_summary': '地域 {countries}件 · カスタム対象 {targets}件',

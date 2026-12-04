@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:usque/core/app_strings.dart';
@@ -237,49 +235,6 @@ void main() {
       );
       expect(_strings('vi').get('endpoint_ipv4'), 'Điểm cuối IPv4');
       expect(_strings('vi').get('endpoint_ipv6'), 'Điểm cuối IPv6');
-    },
-  );
-
-  test(
-    'Android translatable strings and format arguments cover all 21 locales',
-    () {
-      final root = Directory('android/app/src/main/res');
-      Map<String, String> read(String directory) => {
-        for (final match
-            in RegExp(r'<string\b([^>]*)>([\s\S]*?)</string>').allMatches(
-              File('${root.path}/$directory/strings.xml').readAsStringSync(),
-            ))
-          if (!match[1]!.contains('translatable="false"'))
-            RegExp(r'name="([^"]+)"').firstMatch(match[1]!)![1]!: match[2]!,
-      };
-      final english = read('values');
-      for (final id in kCatalogs.keys) {
-        final directory = switch (id) {
-          'en' => 'values',
-          'id' => 'values-in',
-          'zh_CN' => 'values-zh-rCN',
-          'zh_HK' => 'values-zh-rHK',
-          'zh_TW' => 'values-zh-rTW',
-          _ => 'values-$id',
-        };
-        final localized = read(directory);
-        expect(localized.keys.toSet(), english.keys.toSet(), reason: directory);
-        for (final entry in localized.entries) {
-          expect(
-            entry.value.trim(),
-            isNotEmpty,
-            reason: '$directory.${entry.key}',
-          );
-          List<String> arguments(String text) => RegExp(
-            r'%\d+\$[sd]',
-          ).allMatches(text).map((match) => match[0]!).toList()..sort();
-          expect(
-            arguments(entry.value),
-            arguments(english[entry.key]!),
-            reason: '$directory.${entry.key}',
-          );
-        }
-      }
     },
   );
 }

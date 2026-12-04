@@ -539,7 +539,8 @@ const Map<String, String> kRuCatalog = <String, String>{
       'Сетевые маршруты под управлением usque-ios',
   'diag_check_protection_recovery_journal': 'Журнал восстановления',
   'diag_fail_ENGINE_UNAVAILABLE': 'Служба подключения usque-ios недоступна',
-  'diag_fail_AGENT_UNREACHABLE': 'Нет связи с системной сетевой службой usque-ios',
+  'diag_fail_AGENT_UNREACHABLE':
+      'Нет связи с системной сетевой службой usque-ios',
   'diag_fail_VPN_SERVICE_UNAVAILABLE': 'Служба VPN недоступна',
   'diag_fail_PROXY_PORT_IN_USE': 'Порт прокси занят',
   'diag_fail_PHYSICAL_IPV4_UNAVAILABLE': 'Физический IPv4 недоступен',

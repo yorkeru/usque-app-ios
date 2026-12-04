@@ -525,10 +525,12 @@ const Map<String, String> kThCatalog = <String, String>{
   'diag_check_tunnel_ipv6_egress': 'ทางออก IPv6',
   'diag_check_protection_kill_switch': 'สถานะ Kill Switch',
   'diag_check_protection_dns_path': 'เส้นทาง DNS',
-  'diag_check_protection_route_ownership': 'เส้นทางเครือข่ายที่ usque-ios จัดการ',
+  'diag_check_protection_route_ownership':
+      'เส้นทางเครือข่ายที่ usque-ios จัดการ',
   'diag_check_protection_recovery_journal': 'สมุดบันทึกการกู้คืน',
   'diag_fail_ENGINE_UNAVAILABLE': 'บริการเชื่อมต่อไม่พร้อมใช้งาน',
-  'diag_fail_AGENT_UNREACHABLE': 'ติดต่อบริการเครือข่ายระบบของ usque-ios ไม่ได้',
+  'diag_fail_AGENT_UNREACHABLE':
+      'ติดต่อบริการเครือข่ายระบบของ usque-ios ไม่ได้',
   'diag_fail_VPN_SERVICE_UNAVAILABLE': 'บริการ VPN ไม่พร้อมใช้งาน',
   'diag_fail_PROXY_PORT_IN_USE': 'พอร์ตพร็อกซีถูกใช้แล้ว',
   'diag_fail_PHYSICAL_IPV4_UNAVAILABLE': 'IPv4 กายภาพไม่พร้อมใช้งาน',

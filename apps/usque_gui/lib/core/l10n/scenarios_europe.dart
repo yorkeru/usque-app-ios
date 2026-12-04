@@ -43,7 +43,8 @@ const kScenarioJa = <String, String>{
   'scenario_marks_modified': '適用すると、シーン「{name}」は「変更あり」と表示されます。',
   'scenario_custom_hint':
       '選択中のシーンを解除し、エンドポイント、トランスポート、IP 優先設定、出口を usque-ios の既定値に戻します。その他の設定はそのままです。',
-  'scenario_unsupported': "このバージョンの usque-ios はシーンに対応していません。アカウント管理は引き続き利用できます。",
+  'scenario_unsupported':
+      "このバージョンの usque-ios はシーンに対応していません。アカウント管理は引き続き利用できます。",
   'scenario_save_failed': "操作を完了できませんでした。状態を更新してから再試行してください。",
   'scenario_reference_missing': "このシーンで必要なアカウントまたは出口を利用できません。",
   'scenario_global_hint':
@@ -131,7 +132,8 @@ const kScenarioKo = <String, String>{
   'scenario_marks_modified': '적용하면 시나리오 “{name}”이(가) 수정됨으로 표시됩니다.',
   'scenario_custom_hint':
       '선택한 시나리오를 해제하고 엔드포인트, 전송, IP 선호 설정, 출구를 usque-ios 기본값으로 되돌립니다. 다른 설정은 그대로 유지됩니다.',
-  'scenario_unsupported': "이 버전의 usque-ios는 시나리오를 지원하지 않습니다. 계정 관리는 계속 사용할 수 있습니다.",
+  'scenario_unsupported':
+      "이 버전의 usque-ios는 시나리오를 지원하지 않습니다. 계정 관리는 계속 사용할 수 있습니다.",
   'scenario_save_failed': "작업을 완료하지 못했습니다. 상태를 새로 고친 후 다시 시도하세요.",
   'scenario_reference_missing': "이 시나리오에 필요한 계정이나 출구를 사용할 수 없습니다.",
   'scenario_global_hint':

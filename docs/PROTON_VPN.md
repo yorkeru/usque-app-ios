@@ -14,7 +14,7 @@ workstation HTTPS probe completed guest creation, VPN permissions, certificate
 issuance, token refresh and owned-session revocation. It did not run through the
 native WARP stack or a human puzzle. Native Android account/guest setup and the
 complete WireGuard/local-agent tunnel have not been validated on this candidate.
-See the [native validation record](PROTON_VPN_NATIVE_VALIDATION.md).
+See the native validation record.
 
 本原生实现仍在验证中。一次有限的开发机 HTTPS 实验完成了合成游客注册、VPN 权限、
 证书签发、令牌刷新及本机所建会话撤销；它没有使用原生 WARP 栈或真人拼图。
@@ -340,8 +340,8 @@ Windows/Linux 新游客采用上述独立的固定合成 Android 配置，完整
 不截断节点目录，也不替换已有有效记录。
 
 See the [chain guide](CHAIN_PROXY.md), [pinned protocol reference](PROTON_VPN_PROTOCOL.md)
-and [native validation record](PROTON_VPN_NATIVE_VALIDATION.md). The standalone
-[Python PoC](../tool/proton_poc/README.md) remains a separate historical tool.
+and native validation record. The standalone
+Python PoC remains a separate historical tool.
 The native SRP implementation retains the
 [Proton go-srp MIT notice](../apps/usque_gui/assets/licenses/proton-srp.txt) in
 source and in the application's license registry.

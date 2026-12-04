@@ -531,7 +531,8 @@ const Map<String, String> kIdCatalog = <String, String>{
   'diag_check_tunnel_ipv6_egress': 'Jalur keluar IPv6',
   'diag_check_protection_kill_switch': 'Status Kill Switch',
   'diag_check_protection_dns_path': 'Jalur DNS',
-  'diag_check_protection_route_ownership': 'Rute jaringan yang dikelola usque-ios',
+  'diag_check_protection_route_ownership':
+      'Rute jaringan yang dikelola usque-ios',
   'diag_check_protection_recovery_journal': 'Jurnal pemulihan',
   'diag_fail_ENGINE_UNAVAILABLE': 'Layanan koneksi usque-ios tidak tersedia',
   'diag_fail_AGENT_UNREACHABLE':

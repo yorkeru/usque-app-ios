@@ -53,7 +53,7 @@ runner and evidence contracts are in
 
 These are safe on a development machine: SOCKS5 and HTTP loopback tests, compile-only builds, MSI table/ICE checks, `usque-agent --validate-only`, and `usque-uninstall --dry-run` without a live ProductCode.
 
-How the Windows package uninstalls and when it deletes user data is in [docs/INSTALLATION.md](docs/INSTALLATION.md). Local Windows build traps (MSVC, CMake, Ninja, libclang) are covered under [Windows Rust and MSI authoring](#windows-rust-and-msi-authoring).
+How the Windows package uninstalls and when it deletes user data is in docs/INSTALLATION.md. Local Windows build traps (MSVC, CMake, Ninja, libclang) are covered under [Windows Rust and MSI authoring](#windows-rust-and-msi-authoring).
 
 If you change privileged networking or the installer and cannot run the isolated tests, say so in the pull request. Do not pretend they passed. Protected-runner execution and reports are supplemental and do not gate publication; this does not waive applicable deterministic checks, compile-only gates, or release approvals.
 
@@ -82,10 +82,10 @@ Toolchain manifests, Gradle configuration, and build helpers are authoritative
 for versions and executable behavior. Do not commit `local.properties`, signing
 material, generated JNI libraries, build directories, logs, diagnostics, or
 release artifacts. Official signing rules are in
-[docs/CODE_SIGNING.md](docs/CODE_SIGNING.md).
+docs/CODE_SIGNING.md.
 
 Linux/WSL setup, native editing, debug UI preview and the Linux check wrapper
-are described in [Linux development](docs/LINUX_DEVELOPMENT.md). The wrapper
+are described in Linux development. The wrapper
 uses Linux tools without a Windows checkout. It does not replace the Windows
 or isolated checks in the matrix below.
 
@@ -105,7 +105,7 @@ Accepted types: `feat`, `fix`, `perf`, `refactor`, `docs`, `test`, `build`, `ci`
 Run every applicable section, starting each code block at the repository root
 unless it specifies another directory. Record exact commands, results, and
 anything not run. The [CI](.github/workflows/ci.yml) and compile-only
-[Build](.github/workflows/build.yml) workflows define the hosted gates.
+Build workflows define the hosted gates.
 
 ### Markdown-only changes
 
@@ -306,11 +306,11 @@ in `apps/usque_gui/linux/runner/CMakeLists.txt`; no desktop session or VPN is
 started by these fixtures.
 
 Both native Ubuntu 22.04 builds in
-[the Linux workflow](.github/workflows/linux.yml) must complete the package
+the Linux workflow must complete the package
 helper for amd64/arm64, including ELF architecture, generic x86-64,
 GLIBC/GLIBCXX limits and signed payload checks. Its build-only signing identity
 is ephemeral and cannot pass the official release verifier. See
-[Linux desktop](docs/LINUX_DESKTOP.md) for the package command and limits.
+Linux desktop for the package command and limits.
 Keep Windows Rust/Flutter/golden and applicable Android gates; missing hosts are
 `not_run`. Never install a package, start a TUN, or mutate Linux routes, firewall,
 DNS or session proxy to exercise these workstation checks.
@@ -341,7 +341,7 @@ On Windows, use `.\gradlew.bat` in place of `./gradlew`. The arm64 Rust check
 does not establish three-ABI build coverage. Full JNI builds use the same
 helper with `-CargoAction build -AbiFilter all`; generated `jniLibs` must not
 be committed. Release APK builds require an explicit request and the ephemeral
-build-only signing procedure in [Build](.github/workflows/build.yml), never
+build-only signing procedure in Build, never
 official signing material on a development host. Do not install a release APK
 on a personal or shared device to validate it.
 
@@ -555,12 +555,12 @@ Proton, submitting a puzzle or starting a VPN. An unavailable runtime is a faile
 or `not_run` check, never a pass.
 
 Keep Dart symbols outside the installable payload and archive them with the exact
-source and binary identity as described in [Flutter release symbols](docs/FLUTTER_SYMBOLS.md).
+source and binary identity as described in Flutter release symbols.
 Run `--analyze-size` separately from `--split-debug-info`.
 
 The plugin-junction helper is part of the checked-in Windows build sequence.
 Application assembly and binary inspection are defined in
-[Build](.github/workflows/build.yml). This is compile-only validation: it does
+Build. This is compile-only validation: it does
 not install an MSI, launch VPN mode, or demonstrate cleanup or leak behavior.
 Create a local validation MSI only when explicitly requested and only after
 fresh Rust and Flutter artifacts pass their applicable checks. Follow the
@@ -582,7 +582,7 @@ Replace the SDK placeholder with the pinned SDK resolved as described above.
 The helper uses a fresh owned `target/flutter-engine` directory, downloads the
 pinned dependencies, verifies and applies the checked-in patches, then runs GN,
 Ninja and the full engine test driver. It does not modify the shared SDK or run
-an application. See [prerequisites and provenance](docs/FLUTTER_WINDOWS_TIMER.md#windows-engine-integration).
+an application. See prerequisites and provenance.
 Use `-Phase Prepare` and then `-Phase Build` to separate dependency preparation
 from compilation. A changed recipe requires a fresh directory. Pass `-Python`,
 `-WindowsSdkRoot`, or `-VisualStudioDirectory` for verified local prerequisites;
@@ -594,14 +594,14 @@ paths and test requirements. Ninja can reuse its outputs; do not recreate the
 directory or repeat dependency preparation for ordinary application changes.
 
 Compile-only PR builds can reuse the complete attested engine dependency from
-[the engine workflow](.github/workflows/flutter-engine.yml). Its exact reuse key
+the engine workflow. Its exact reuse key
 covers the recipe, patches, build/packaging tools and regression/producer code.
 Missing or expired dependencies fall back to fresh source builds; integrity or
 provenance failures fail explicitly. The v0.3.5 release may reuse its separately
 reviewed, pinned source-built producer only through the release compatibility
 check; untrusted or mismatched inputs fail without a build fallback. Package
 completeness, trust, retention and bootstrap behavior are
-described in [engine reuse](docs/FLUTTER_WINDOWS_TIMER.md#engine-reuse).
+described in engine reuse.
 Engine packaging changes require the same checks as engine integration changes,
 including these deterministic package tests:
 
@@ -639,7 +639,7 @@ The helper selects the x64 MSVC environment through `vswhere`, verifies the froz
 upstream sources, applies the retained patch only in a fresh `target/` directory,
 and compiles and runs the bounded timer regressions. It neither accesses a shared
 Flutter SDK nor rebuilds the application engine. See the
-[candidate record](docs/FLUTTER_WINDOWS_TIMER.md) for provenance and integration
+candidate record for provenance and integration
 limits. Application or toolchain integration also requires the complete
 Windows Rust, Flutter and runner checks above.
 
@@ -659,7 +659,7 @@ look official. Keep the custom installer UI; do not replace it with stock
 
 Release APK builds also require an explicit request. Use
 `tool/build_android_rust.ps1` for JNI builds and the ephemeral build-only
-signing procedure in [Build](.github/workflows/build.yml), never official
+signing procedure in Build, never official
 signing material locally. Do not commit generated `jniLibs`. Before delivery,
 verify ABI contents, absence of `kernel_blob.bin` and Vulkan validation layers,
 and the signing-certificate identity.
@@ -668,8 +668,8 @@ Official packages come only from the approved tag workflow and exact staged
 candidate. Local artifacts cannot replace a failed job. Accessing signing
 secrets, moving release tags, publishing releases, or uploading artifacts
 requires an explicit request and satisfied approval gates. See
-[docs/CODE_SIGNING.md](docs/CODE_SIGNING.md) and
-[docs/RELEASE.md](docs/RELEASE.md).
+docs/CODE_SIGNING.md and
+docs/RELEASE.md.
 
 ### Go oracle snapshot
 

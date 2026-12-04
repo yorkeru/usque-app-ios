@@ -22,17 +22,14 @@ import 'package:usque/screens/shell_screen.dart';
 import 'package:usque/screens/vpn_gate_chain_editor.dart';
 import 'package:usque/state/app_controller.dart';
 import 'package:usque/state/network_quality_controller.dart';
-import 'package:usque/state/window_frame.dart';
 import 'package:usque/widgets/chain_proxy_entry.dart';
 import 'package:usque/widgets/chain_source_picker.dart';
 import 'package:usque/widgets/common.dart';
-import 'package:usque/widgets/connection_ring.dart';
 import 'package:usque/widgets/country_flag.dart';
 import 'package:usque/widgets/usque_dialog.dart';
 import 'package:usque/widgets/usque_logo.dart';
 import 'package:usque/widgets/vpn_gate_server_row.dart';
 import 'package:usque/widgets/warp_dns_editor.dart';
-import 'package:usque/widgets/window_titlebar.dart';
 import 'package:usque/widgets/zero_trust_endpoint_warning.dart';
 
 import 'quality_test_support.dart' show qualityFixture;
@@ -1104,174 +1101,6 @@ void main() {
         }
       }
     },
-    tags: 'golden',
-  );
-
-  testWidgets(
-    'Windows startup size fits Home including the native caption',
-    (tester) async {
-      // Read the runner's actual defaults so a larger test-only viewport cannot
-      // hide a regression in the shipped startup window.
-      final geometry = File(
-        'windows/runner/window_geometry.h',
-      ).readAsStringSync();
-      double dimension(String name) => double.parse(
-        RegExp('$name = (\\d+);').firstMatch(geometry)!.group(1)!,
-      );
-      final size = Size(
-        dimension('kDefaultWindowWidth'),
-        dimension('kDefaultWindowHeight'),
-      );
-      addTearDown(tester.view.resetDevicePixelRatio);
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(WindowFrame.instance.debugReset);
-      WindowFrame.instance.debugEnable();
-      for (final dpi in [1.0, 1.25, 1.5, 2.0]) {
-        tester.view.devicePixelRatio = dpi;
-        tester.view.physicalSize = size * dpi;
-        for (final connected in [false, true]) {
-          for (final zh in [false, true]) {
-            final app = AppController(WorkflowEngine())
-              ..localePreference = zh
-                  ? LocalePreference.simplifiedChinese
-                  : LocalePreference.english
-              ..engineCapabilities = const EngineCapabilities(
-                automaticEndpoints: true,
-                networkQuality: true,
-              );
-            if (connected) {
-              app.snapshot = const EngineSnapshot(
-                phase: ConnectionPhase.connected,
-                transport: 'HTTP/3',
-                addressFamily: 'IPv4',
-                killSwitchState: 'active',
-                frontends: [
-                  FrontendRuntimeStatus(
-                    kind: FrontendKind.tunnel,
-                    phase: FrontendPhase.active,
-                  ),
-                  FrontendRuntimeStatus(
-                    kind: FrontendKind.socks5,
-                    phase: FrontendPhase.active,
-                  ),
-                  FrontendRuntimeStatus(
-                    kind: FrontendKind.http,
-                    phase: FrontendPhase.active,
-                  ),
-                ],
-                exit: ExitInfo(
-                  country: 'Singapore',
-                  countryCode: 'SG',
-                  ipv4: '198.51.100.10',
-                  ipv6: '2001:db8:1234:5678:abcd:ef01:2345:6789',
-                ),
-              );
-            }
-            try {
-              final boundary = GlobalKey();
-              await tester.pumpWidget(
-                RepaintBoundary(
-                  key: boundary,
-                  child: workflowHost(
-                    app,
-                    dark: !zh,
-                    home: WindowFrameScaffold(
-                      strings: app.strings,
-                      phase: app.snapshot.phase,
-                      child: ShellScreen(controller: app),
-                    ),
-                  ),
-                ),
-              );
-              await tester.pumpAndSettle();
-              final reason = '$size dpi=$dpi connected=$connected zh=$zh';
-              expect(
-                tester.getTopLeft(find.text(app.strings.get('duration'))).dy,
-                tester.getTopLeft(find.text(app.strings.get('protocol'))).dy,
-                reason: reason,
-              );
-              expect(tester.getSize(find.byType(WindowTitleBar)).height, 40);
-              final scrollable = find
-                  .descendant(
-                    of: find.byType(PageFrame),
-                    matching: find.byType(Scrollable),
-                  )
-                  .first;
-              expect(
-                tester
-                    .state<ScrollableState>(scrollable)
-                    .position
-                    .maxScrollExtent,
-                0,
-                reason: reason,
-              );
-              for (final button in [
-                find.byType(ConnectionRing),
-                for (final key in [
-                  'home-tun-switch',
-                  'home-system-proxy-switch',
-                  'home-chain-proxy-switch',
-                  'home-chain-proxy-settings',
-                ])
-                  find.byKey(ValueKey(key)),
-              ]) {
-                expect(button.hitTestable(), findsOneWidget, reason: reason);
-                expect(
-                  tester.getRect(button).bottom,
-                  lessThanOrEqualTo(size.height - 16),
-                  reason: reason,
-                );
-              }
-              for (final key in ['home-network-quality', 'home-diagnostics']) {
-                expect(find.byKey(ValueKey(key)), findsNothing, reason: reason);
-              }
-              final localProxy = find.byKey(
-                const ValueKey('home-local-proxies'),
-              );
-              expect(localProxy, findsOneWidget, reason: reason);
-              expect(
-                tester.getRect(localProxy).bottom,
-                lessThanOrEqualTo(size.height - 16),
-                reason: reason,
-              );
-              expect(
-                find.text(app.activeProfile.proxy.socksListeners.join(', ')),
-                findsOneWidget,
-                reason: reason,
-              );
-              expect(
-                find.text(app.activeProfile.proxy.httpListeners.join(', ')),
-                findsOneWidget,
-                reason: reason,
-              );
-              expect(
-                find.byKey(const ValueKey('home-manage-proxies')).hitTestable(),
-                findsOneWidget,
-                reason: reason,
-              );
-              expect(tester.takeException(), isNull, reason: reason);
-              if (dpi == 1.25 && !connected && zh) {
-                await tester.runAsync(
-                  () => precacheImage(
-                    const AssetImage(UsqueLogo.lightAsset),
-                    tester.element(find.byType(MaterialApp)),
-                  ),
-                );
-                await tester.pumpAndSettle();
-                await expectLater(
-                  find.byKey(boundary),
-                  matchesGoldenFile('goldens/home_windows_default_idle.png'),
-                );
-              }
-              await tester.pumpWidget(const SizedBox.shrink());
-            } finally {
-              app.dispose();
-            }
-          }
-        }
-      }
-    },
-    variant: TargetPlatformVariant.only(TargetPlatform.windows),
     tags: 'golden',
   );
 

@@ -40,7 +40,8 @@ const Map<String, String> kKoCatalog = <String, String>{
   'tray_disconnect_profile': '현재 계정 연결 해제',
   'tray_disconnect_exit': '연결 해제 후 종료',
   'notice_connection_interrupted': '연결이 끊겼습니다. usque-ios가 복구를 시도하고 있습니다.',
-  'notice_connection_failed': 'usque-ios가 연결을 유지하지 못했습니다. 자세한 내용은 usque-ios를 여세요.',
+  'notice_connection_failed':
+      'usque-ios가 연결을 유지하지 못했습니다. 자세한 내용은 usque-ios를 여세요.',
   'notice_connection_restored': '연결이 복구되었습니다.',
   'notice_kill_switch_blocking':
       '연결이 복구되거나 연결을 해제할 때까지 Kill Switch가 네트워크 트래픽을 차단합니다.',
@@ -126,7 +127,8 @@ const Map<String, String> kKoCatalog = <String, String>{
   "zero_trust_endpoint_risk_ack": "위험을 이해했으며 이 엔드포인트를 사용할 권한이 있음을 확인합니다.",
   "zero_trust_endpoint_risk_continue": "위험을 감수하고 편집 계속",
   "zero_trust_endpoint_risk_locked": "주소를 편집하기 전에 위험을 확인하세요.",
-  "zero_trust_endpoint_unsupported": "Zero Trust 엔드포인트를 편집하려면 usque-ios를 업데이트하세요.",
+  "zero_trust_endpoint_unsupported":
+      "Zero Trust 엔드포인트를 편집하려면 usque-ios를 업데이트하세요.",
   "zero_trust_reauth_endpoints":
       "다시 로그인하면 등록된 엔드포인트 주소가 복원되고 사용자 지정 주소가 제거됩니다.",
   'experimental': '실험적',

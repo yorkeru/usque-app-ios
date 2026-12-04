@@ -27,7 +27,8 @@ const kMacDesktopFa = <String, String>{
       "در این نسخه، VPN سیستم در انتظار تکمیل آزمون‌های این پلتفرم است.",
   "macos_service_preflight": "بررسی اولیهٔ شبکه موفق نبود.",
   "macos_service_failed": "عملیات کامل نشد. می‌توانید دوباره تلاش کنید.",
-  "macos_service_restart": "برای اعمال تغییر سرویس، usque-ios را دوباره باز کنید.",
+  "macos_service_restart":
+      "برای اعمال تغییر سرویس، usque-ios را دوباره باز کنید.",
   "macos_service_disconnect":
       "پیش از انجام عملیات روی سرویس، اتصال را قطع کنید.",
   "macos_service_repair": "تعمیر / به‌روزرسانی",

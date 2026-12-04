@@ -333,7 +333,8 @@ const Map<String, String> kChainKo = <String, String>{
   "add_proxy": "프록시 추가",
   "proxy_hint": "WARP를 통해 연결합니다. HTTP는 TCP를, SOCKS5는 H3/H2에서 UDP도 지원합니다.",
   "dns_inherit": "비워 두면 네트워크 DNS를 사용하며 쿼리는 이 출구를 통과합니다.",
-  "scope_proxy_only": "usque-ios는 앱이 전달한 연결만 프록시합니다. 다른 연결은 기기의 공인 IP를 노출할 수 있습니다.",
+  "scope_proxy_only":
+      "usque-ios는 앱이 전달한 연결만 프록시합니다. 다른 연결은 기기의 공인 IP를 노출할 수 있습니다.",
   "scope_bypass": "설정한 직접 연결 및 앱별 규칙은 계속 적용됩니다.",
   "scope_interrupted": "연결이 끊어졌습니다. 기기가 일반 네트워크 연결로 돌아갈 수 있습니다.",
   "scope_android_settings":
@@ -358,7 +359,8 @@ const Map<String, String> kChainKo = <String, String>{
   'too_many_endpoints': 'remote 엔드포인트는 16개를 넘길 수 없습니다.',
   'conflicting_authentication': 'CLIENT_CERT가 인라인 인증서 또는 인증 방식과 충돌합니다.',
   'serialized_size_limit': '암호화된 기록이 저장 크기 한도를 초과합니다.',
-  'multi_endpoint_unavailable': '이 구성에는 서버가 여러 개 있습니다. 사용하려면 usque-ios를 업데이트하세요.',
+  'multi_endpoint_unavailable':
+      '이 구성에는 서버가 여러 개 있습니다. 사용하려면 usque-ios를 업데이트하세요.',
   'candidates': '시도할 서버',
   'random_order': '연결할 때마다 새로운 무작위 순서로 후보를 시도합니다.',
   'file_order': '구성 파일 순서대로 후보를 시도합니다.',

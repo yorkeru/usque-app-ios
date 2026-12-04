@@ -1,9 +1,7 @@
 use super::client::ClientConfig;
 use serde_json::{Value, json};
 
-pub(super) const ANDROID_CONTEXT: &str = include_str!(
-    "../../../../apps/usque_gui/android/app/src/test/resources/proton_android_client.json"
-);
+pub(super) const ANDROID_CONTEXT: &str = include_str!("testdata/proton_android_client.json");
 
 #[test]
 fn android_payload_distinguishes_anonymous_and_sealed_login_frames() {

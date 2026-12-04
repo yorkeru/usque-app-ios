@@ -86,7 +86,8 @@ const kUxRefinementCatalogs = <String, Map<String, String>>{
   },
   'ja': {
     'hide_from_recents': "最近使ったアプリから非表示",
-    'hide_from_recents_help': "最近使ったアプリの一覧から usque-ios を非表示にします。アプリアイコンから再び開けます。",
+    'hide_from_recents_help':
+        "最近使ったアプリの一覧から usque-ios を非表示にします。アプリアイコンから再び開けます。",
     'hide_recents_failed': "最近使ったアプリの設定を確認できません。この機能を使う前に再試行してください。",
     'hide_recents_loading': "最近使ったアプリの設定を確認中…",
     'ks_standby': '接続時に有効',

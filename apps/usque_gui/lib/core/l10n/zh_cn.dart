@@ -523,7 +523,8 @@ const Map<String, String> kZhCnCatalog = <String, String>{
   'diag_fail_DIAGNOSTIC_DEPENDENCY_FAILED': '诊断依赖项失败',
   'diag_fail_INTERNAL': '内部错误',
   'diag_fix_try_http2': '请在“设置 → 高级网络设置”选择 HTTP/2 并应用修改，再尝试连接。',
-  'diag_fix_check_physical_network': '请确认不使用 usque-ios 时 Wi-Fi 或移动网络能正常上网，再重试连接。',
+  'diag_fix_check_physical_network':
+      '请确认不使用 usque-ios 时 Wi-Fi 或移动网络能正常上网，再重试连接。',
   'diag_fix_refresh_or_replace_identity':
       '请打开“账号”，点击该账号的“设置 WARP 账号”，重新登录或创建 WARP 账号后再连接。',
   'diag_fix_replace_identity': '请打开“账号 → 设置 WARP 账号”，重新登录或导入有效的 WARP 登录信息。',

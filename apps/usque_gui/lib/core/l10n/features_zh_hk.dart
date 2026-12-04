@@ -289,7 +289,8 @@ const Map<String, String> kNetworkSettingsZhHk = <String, String>{
   'settings_confirmation_unavailable':
       '仍無法確認網絡設定。若重新整理後仍出現此提示，請完全關閉並重新開啟 usque-ios 後核對設定。',
   'settings_saved': '已儲存',
-  'settings_unsupported': '請完全關閉 usque-ios 後重新開啟，再試著儲存。若問題持續，請在「設定」中更新 usque-ios。',
+  'settings_unsupported':
+      '請完全關閉 usque-ios 後重新開啟，再試著儲存。若問題持續，請在「設定」中更新 usque-ios。',
   'settings_save_failed': '設定儲存失敗，已保留你的修改。',
   'settings_reconnect': '重新連線',
 };

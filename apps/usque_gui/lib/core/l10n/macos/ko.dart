@@ -28,7 +28,8 @@ const kMacDesktopKo = <String, String>{
   "macos_service_install": "승인 및 설치",
   "macos_service_restore": "네트워크 복원",
   "macos_service_uninstall": "서비스 제거",
-  "macos_install_required": "usque-ios를 응용 프로그램 폴더로 드래그한 다음 그곳에서 앱을 열고 다시 시도하세요.",
+  "macos_install_required":
+      "usque-ios를 응용 프로그램 폴더로 드래그한 다음 그곳에서 앱을 열고 다시 시도하세요.",
   "macos_login_approval": "시스템 설정 → 일반 → 로그인 항목에서 usque-ios를 허용한 뒤 다시 시도하세요.",
   "macos_login_failed":
       "macOS에서 로그인 항목을 변경하지 못했습니다. 시스템 설정의 로그인 항목을 확인하고 다시 시도하세요.",

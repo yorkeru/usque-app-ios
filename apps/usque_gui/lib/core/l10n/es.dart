@@ -370,7 +370,8 @@ const Map<String, String> kEsCatalog = <String, String>{
       'Desconecta y elimina permanentemente de este dispositivo todas las cuentas, datos de acceso WARP, ajustes, cachés y registros de diagnóstico.',
   'clear_all_data_confirm':
       'No se puede deshacer. usque-ios desconectará, borrará todas las cuentas y sus datos de acceso y volverá a la configuración inicial.',
-  'clear_all_data_complete': 'Se borraron todos los datos locales de usque-ios.',
+  'clear_all_data_complete':
+      'Se borraron todos los datos locales de usque-ios.',
   'unofficial':
       'Cliente no oficial compatible con los servicios Cloudflare® WARP®. No está afiliado, patrocinado ni respaldado por Cloudflare, Inc.',
   'trademark_attribution':
@@ -547,7 +548,8 @@ const Map<String, String> kEsCatalog = <String, String>{
   'diag_check_protection_route_ownership':
       'Rutas de red administradas por usque-ios',
   'diag_check_protection_recovery_journal': 'Diario de recuperación',
-  'diag_fail_ENGINE_UNAVAILABLE': 'Servicio de conexión de usque-ios no disponible',
+  'diag_fail_ENGINE_UNAVAILABLE':
+      'Servicio de conexión de usque-ios no disponible',
   'diag_fail_AGENT_UNREACHABLE':
       'No se puede contactar con el servicio de red del sistema de usque-ios',
   'diag_fail_VPN_SERVICE_UNAVAILABLE': 'Servicio VPN no disponible',

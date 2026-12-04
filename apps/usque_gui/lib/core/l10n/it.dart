@@ -549,7 +549,8 @@ const Map<String, String> kItCatalog = <String, String>{
   'diag_check_tunnel_ipv6_egress': 'Uscita IPv6',
   'diag_check_protection_kill_switch': 'Stato del Kill Switch',
   'diag_check_protection_dns_path': 'Percorso DNS',
-  'diag_check_protection_route_ownership': 'Percorsi di rete gestiti da usque-ios',
+  'diag_check_protection_route_ownership':
+      'Percorsi di rete gestiti da usque-ios',
   'diag_check_protection_recovery_journal': 'Registro di ripristino',
   'diag_fail_ENGINE_UNAVAILABLE':
       'Servizio di connessione usque-ios non disponibile',

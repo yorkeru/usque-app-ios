@@ -82,13 +82,15 @@ const kMacDesktopEn = <String, String>{
 const kMacDesktopZhCN = <String, String>{
   'macos_onboarding_permissions_body': '你可以现在授权安装后台服务，也可以稍后在设置中安装。',
   'macos_keychain_locked': '点击“连接”即可授权访问钥匙串中的账户。',
-  'macos_keychain_permission': '尚未获得账户访问权限。请点击“连接”重试，在登录钥匙串弹窗中允许 usque-ios 读取此账户。',
+  'macos_keychain_permission':
+      '尚未获得账户访问权限。请点击“连接”重试，在登录钥匙串弹窗中允许 usque-ios 读取此账户。',
   'macos_service_title': 'macOS 后台服务',
   'macos_service_admin_hint': '修复服务、恢复网络或卸载服务时需要管理员授权。',
   'macos_service_missing': '未安装',
   'macos_service_incompatible': '服务不可用或版本不兼容',
   'macos_service_installed': '已安装',
-  'macos_service_install_hint': '虚拟网卡和系统代理需要此服务。首次安装需要管理员授权，安装成功后 usque-ios 会自动重启。',
+  'macos_service_install_hint':
+      '虚拟网卡和系统代理需要此服务。首次安装需要管理员授权，安装成功后 usque-ios 会自动重启。',
   'macos_service_refresh': '刷新服务状态',
   'macos_service_more': '更多服务操作',
   'macos_service_status_failed': '未能读取服务状态，请点刷新重试。',
@@ -127,7 +129,8 @@ const kMacDesktopZhCN = <String, String>{
 const kMacDesktopZhHant = <String, String>{
   'macos_onboarding_permissions_body': '你可以現在授權安裝背景服務，也可以稍後在設定中安裝。',
   'macos_keychain_locked': '按下「連線」即可授權存取鑰匙圈中的帳戶。',
-  'macos_keychain_permission': '尚未取得帳戶存取權限。請按下「連線」重試，在登入鑰匙圈提示中允許 usque-ios 讀取此帳戶。',
+  'macos_keychain_permission':
+      '尚未取得帳戶存取權限。請按下「連線」重試，在登入鑰匙圈提示中允許 usque-ios 讀取此帳戶。',
   'macos_service_title': 'macOS 背景服務',
   'macos_service_admin_hint': '修復服務、還原網路或解除安裝服務時需要管理員授權。',
   'macos_service_missing': '未安裝',

@@ -16,7 +16,8 @@ const Map<String, String> kUiWorkflowNl = <String, String>{
   'proxy_switches_hint': 'Schakelaars werken meteen.',
   'cc_label': 'HTTP/3-congestiecontrole',
   'cc_help': 'Wordt bij de volgende handmatige verbinding toegepast.',
-  'cc_upgrade': 'Werk usque-ios bij via Instellingen om deze optie te gebruiken.',
+  'cc_upgrade':
+      'Werk usque-ios bij via Instellingen om deze optie te gebruiken.',
   'cc_h2': 'Deze optie geldt alleen voor HTTP/3-verbindingen.',
   'cc_saved': 'Opgeslagen',
   'cc_pending': 'Wacht op de volgende handmatige verbinding.',

@@ -37,7 +37,8 @@ const kTlsFingerprintCatalogs = <String, Map<String, String>>{
   'ja': {
     "masque_connections": "MASQUE 多重化接続数",
     "masque_connections_help": "1～{max}、既定値は 1。変更後に再接続します。",
-    "masque_connections_unsupported": "複数の MASQUE 接続を設定するには usque-ios を更新してください。",
+    "masque_connections_unsupported":
+        "複数の MASQUE 接続を設定するには usque-ios を更新してください。",
     'tls_fingerprint': 'TLS フィンガープリント',
     'tls_fingerprint_help': '次回の接続から HTTP/2、HTTP/3、L4 に適用されます。',
     'tls_fingerprint_unsupported':

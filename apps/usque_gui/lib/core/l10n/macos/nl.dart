@@ -30,7 +30,8 @@ const kMacDesktopNl = <String, String>{
       "De voorafgaande netwerkcontrole is niet geslaagd.",
   "macos_service_failed":
       "De bewerking is niet voltooid. Je kunt het opnieuw proberen.",
-  "macos_service_restart": "Open usque-ios opnieuw om de wijziging toe te passen.",
+  "macos_service_restart":
+      "Open usque-ios opnieuw om de wijziging toe te passen.",
   "macos_service_disconnect":
       "Verbreek de verbinding voordat je de voorziening wijzigt.",
   "macos_service_repair": "Repareren / bijwerken",

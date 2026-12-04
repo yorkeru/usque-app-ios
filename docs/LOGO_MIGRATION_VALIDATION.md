@@ -191,7 +191,7 @@ line colour, avoiding colour shifts from premultiplied RGBA interpolation.
 Android 13+ monochrome and notification assets are byte-identical to the
 baseline. Other platform assets and the editable master remain unchanged.
 
-![Android adaptive icon comparison](images/android-adaptive-icon-opaque.png)
+!Android adaptive icon comparison
 
 The comparison models the actual resource layering order: black underlay,
 background, foreground, then the viewport mask. It reproduces the previous

@@ -18,12 +18,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn android_service_uses_the_same_recovery_timing() {
-        let android = include_str!(
-            "../../../apps/usque_gui/android/app/src/main/kotlin/io/github/georgexie2333/usque/SessionNetworkRecovery.kt"
-        );
-        assert!(android.contains("RETRY_INTERVAL_MILLIS = 1_000L"));
-        assert!(android.contains("NETWORK_SETTLE_MILLIS = 100L"));
+    fn recovery_timing_stays_fixed() {
         assert_eq!(RETRY_INTERVAL.as_millis(), 1_000);
         assert_eq!(NETWORK_SETTLE.as_millis(), 100);
     }

@@ -146,10 +146,7 @@ def main() -> int:
     ):
         config_body = pbx_object_body(project, config_id) or ""
         require(
-            re.search(
-                rf"baseConfigurationReference\s*=\s*{xcconfig}\b", config_body
-            )
-            is not None,
+            re.search(rf"baseConfigurationReference\s*=\s*{xcconfig}\b", config_body) is not None,
             "Packet Tunnel build configurations must inherit Flutter's xcconfig "
             "so FLUTTER_BUILD_NAME and FLUTTER_BUILD_NUMBER expand",
         )

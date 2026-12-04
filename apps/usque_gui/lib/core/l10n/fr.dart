@@ -594,7 +594,8 @@ const Map<String, String> kFrCatalog = <String, String>{
       'État du proxy système non concordant',
   'diag_fail_ROUTE_RESTORE_INCOMPLETE': 'Restauration des routes incomplète',
   'diag_fail_DNS_RESTORE_INCOMPLETE': 'Restauration DNS incomplète',
-  'diag_fail_SYSTEM_PROXY_STALE': 'État du proxy système d’usque-ios non nettoyé',
+  'diag_fail_SYSTEM_PROXY_STALE':
+      'État du proxy système d’usque-ios non nettoyé',
   'diag_fail_PLATFORM_RECOVERY_PENDING':
       'Paramètres réseau système pas encore restaurés',
   'diag_fail_PACKET_SEND_FAILED': 'Échec d’envoi de paquet',

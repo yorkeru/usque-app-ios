@@ -14,7 +14,8 @@ const kMacDesktopJa = <String, String>{
   "macos_service_status_failed": "サービスの状態を取得できませんでした。更新してもう一度お試しください。",
   "macos_service_relaunch_failed":
       "サービスをインストールしました。ネットワークの復元を確認してから、usque-ios を終了して再度開いてください。",
-  "macos_service_helper_missing": "サービスのインストーラを含むパッケージから usque-ios を再インストールしてください。",
+  "macos_service_helper_missing":
+      "サービスのインストーラを含むパッケージから usque-ios を再インストールしてください。",
   "macos_service_version": "バージョン",
   "macos_service_protected": "ネットワークの保護は継続中です。",
   "macos_service_recovery": "ネットワークの復元が完了していません。",

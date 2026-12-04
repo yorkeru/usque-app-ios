@@ -241,7 +241,8 @@ const Map<String, String> kViCatalog = <String, String>{
   'update_available': 'Đã có bản phát hành mới hơn:',
   'already_latest': 'Bản cài đặt này đã là phiên bản mới nhất.',
   'open_release': 'Mở trang phát hành',
-  'update_startup_description': 'Kiểm tra bản cập nhật khi khởi động usque-ios.',
+  'update_startup_description':
+      'Kiểm tra bản cập nhật khi khởi động usque-ios.',
   'update_checking': 'Đang kiểm tra bản cập nhật…',
   'update_downloading': 'Đang tải bản cập nhật…',
   'update_verifying': 'Đang xác minh gói cập nhật…',

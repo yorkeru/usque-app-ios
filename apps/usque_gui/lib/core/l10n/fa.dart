@@ -242,7 +242,8 @@ const Map<String, String> kFaCatalog = <String, String>{
   'update_available': 'نسخهٔ جدیدتری در دسترس است:',
   'already_latest': 'این نصب هم‌اکنون به‌روز است.',
   'open_release': 'باز کردن صفحهٔ انتشار',
-  'update_startup_description': 'هنگام شروع usque-ios، به‌روزرسانی‌ها بررسی شوند.',
+  'update_startup_description':
+      'هنگام شروع usque-ios، به‌روزرسانی‌ها بررسی شوند.',
   'update_checking': 'در حال بررسی به‌روزرسانی…',
   'update_downloading': 'در حال دریافت به‌روزرسانی…',
   'update_verifying': 'در حال تأیید بستهٔ به‌روزرسانی…',
@@ -571,7 +572,8 @@ const Map<String, String> kFaCatalog = <String, String>{
   'diag_fail_SYSTEM_PROXY_STATE_MISMATCH': 'وضعیت پروکسی سیستم مطابقت ندارد',
   'diag_fail_ROUTE_RESTORE_INCOMPLETE': 'بازیابی مسیر ناقص است',
   'diag_fail_DNS_RESTORE_INCOMPLETE': 'بازیابی DNS ناقص است',
-  'diag_fail_SYSTEM_PROXY_STALE': 'وضعیت پروکسی سیستم usque-ios پاک‌سازی نشده است',
+  'diag_fail_SYSTEM_PROXY_STALE':
+      'وضعیت پروکسی سیستم usque-ios پاک‌سازی نشده است',
   'diag_fail_PLATFORM_RECOVERY_PENDING':
       'تنظیمات شبکهٔ سیستم هنوز بازگردانده نشده است',
   'diag_fail_PACKET_SEND_FAILED': 'ارسال بسته ناموفق بود',

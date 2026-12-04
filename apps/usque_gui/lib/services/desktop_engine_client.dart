@@ -379,7 +379,9 @@ class DesktopEngineClient
           try {
             sink.add(_codec.decodeEvent(value));
           } on Object catch (error) {
-            debugPrint('usque-ios: ignored invalid engine event frame ($error).');
+            debugPrint(
+              'usque-ios: ignored invalid engine event frame ($error).',
+            );
           }
         },
       ),

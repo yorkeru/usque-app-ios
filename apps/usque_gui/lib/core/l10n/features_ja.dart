@@ -356,7 +356,8 @@ const Map<String, String> kChainJa = <String, String>{
   'too_many_endpoints': 'remote エンドポイントは 16 個までです。',
   'conflicting_authentication': 'CLIENT_CERT がインライン証明書または認証方式と矛盾しています。',
   'serialized_size_limit': '暗号化された記録が保存サイズの上限を超えます。',
-  'multi_endpoint_unavailable': 'この設定には複数のサーバーが含まれています。使用するには usque-ios を更新してください。',
+  'multi_endpoint_unavailable':
+      'この設定には複数のサーバーが含まれています。使用するには usque-ios を更新してください。',
   'candidates': '試行するサーバー',
   'random_order': '接続のたびに新しいランダム順で候補を試します。',
   'file_order': '設定ファイルの順に候補を試します。',

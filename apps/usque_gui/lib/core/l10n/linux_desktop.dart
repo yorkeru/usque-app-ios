@@ -81,7 +81,8 @@ const kLinuxDesktopCatalogs = <String, Map<String, String>>{
     'linux_service_dependencies':
         "システムのパッケージマネージャーで systemd、nftables、libsecret-1 をインストールして再試行してください。ログインセッションには Secret Service 対応のキーリングも必要です。",
     'linux_service_title': 'バックグラウンドサービス',
-    'linux_service_installed': 'インストール済み。サービスのインストールや修復後は usque-ios を再起動してください。',
+    'linux_service_installed':
+        'インストール済み。サービスのインストールや修復後は usque-ios を再起動してください。',
     'linux_service_install_hint':
         '管理者権限を許可する前に AppImage の署名を検証してください。サービスのインストールで VPN が利用可能になりますが、VPN には接続しません。',
     'linux_service_reinstall':
@@ -90,7 +91,8 @@ const kLinuxDesktopCatalogs = <String, Map<String, String>>{
     'linux_service_repair': 'サービスを修復',
     'linux_keyring_unavailable':
         'Secret Service 対応のシステムキーリングをインストールするか、ロックを解除して再試行してください。認証情報は平文では保存されません。',
-    'linux_output_unavailable': 'インストールされている Linux 版 usque-ios では、このオプションは利用できません。',
+    'linux_output_unavailable':
+        'インストールされている Linux 版 usque-ios では、このオプションは利用できません。',
     'linux_tray_unavailable': 'デスクトップのトレイが利用できません。ウィンドウを閉じると usque-ios が終了します。',
   },
   'ko': {

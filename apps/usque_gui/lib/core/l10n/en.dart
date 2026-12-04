@@ -278,7 +278,8 @@ const Map<String, String> kEnCatalog = <String, String>{
   'endpoint_automatic_help':
       'Choose the fastest available endpoint for this account. Custom address edits are saved only in Custom.',
   'endpoint_custom_help': 'Use the IPv4 and IPv6 addresses below.',
-  'endpoint_unsupported': 'Update usque-ios to use automatic endpoint selection.',
+  'endpoint_unsupported':
+      'Update usque-ios to use automatic endpoint selection.',
   'endpoint_ipv4': 'Endpoint IPv4',
   'endpoint_ipv6': 'Endpoint IPv6',
   'sni': 'SNI',
@@ -530,7 +531,8 @@ const Map<String, String> kEnCatalog = <String, String>{
   'diag_check_tunnel_ipv6_egress': 'IPv6 egress',
   'diag_check_protection_kill_switch': 'Kill Switch state',
   'diag_check_protection_dns_path': 'DNS path',
-  'diag_check_protection_route_ownership': 'Network routes managed by usque-ios',
+  'diag_check_protection_route_ownership':
+      'Network routes managed by usque-ios',
   'diag_check_protection_recovery_journal': 'Recovery journal',
   'diag_fail_ENGINE_UNAVAILABLE': 'usque-ios connection service unavailable',
   'diag_fail_AGENT_UNREACHABLE':
@@ -570,7 +572,8 @@ const Map<String, String> kEnCatalog = <String, String>{
   'diag_fail_SYSTEM_PROXY_STATE_MISMATCH': 'System proxy state mismatch',
   'diag_fail_ROUTE_RESTORE_INCOMPLETE': 'Route restore incomplete',
   'diag_fail_DNS_RESTORE_INCOMPLETE': 'DNS restore incomplete',
-  'diag_fail_SYSTEM_PROXY_STALE': 'usque-ios system-proxy state was not cleaned up',
+  'diag_fail_SYSTEM_PROXY_STALE':
+      'usque-ios system-proxy state was not cleaned up',
   'diag_fail_PLATFORM_RECOVERY_PENDING':
       'System network settings not yet restored',
   'diag_fail_PACKET_SEND_FAILED': 'Packet send failed',

@@ -11,7 +11,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import promotion_check
-from release_contract import ContractError
+from workflow_evidence import ContractError
 
 
 class PromotionTests(unittest.TestCase):

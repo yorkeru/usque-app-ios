@@ -245,7 +245,8 @@ const Map<String, String> kTrCatalog = <String, String>{
   'update_available': 'Daha yeni bir sürüm var:',
   'already_latest': 'Bu kurulum zaten güncel.',
   'open_release': 'Sürüm sayfasını aç',
-  'update_startup_description': 'usque-ios başlatıldığında güncellemeleri denetle.',
+  'update_startup_description':
+      'usque-ios başlatıldığında güncellemeleri denetle.',
   'update_checking': 'Güncelleme denetleniyor…',
   'update_downloading': 'Güncelleme indiriliyor…',
   'update_verifying': 'Güncelleme paketi doğrulanıyor…',
@@ -541,7 +542,8 @@ const Map<String, String> kTrCatalog = <String, String>{
   'diag_check_protection_route_ownership': 'usque-ios’nin yönettiği ağ yolları',
   'diag_check_protection_recovery_journal': 'Kurtarma günlüğü',
   'diag_fail_ENGINE_UNAVAILABLE': 'Bağlantı hizmeti kullanılamıyor',
-  'diag_fail_AGENT_UNREACHABLE': 'usque-ios’nin sistem ağ hizmetine ulaşılamıyor',
+  'diag_fail_AGENT_UNREACHABLE':
+      'usque-ios’nin sistem ağ hizmetine ulaşılamıyor',
   'diag_fail_VPN_SERVICE_UNAVAILABLE': 'VPN hizmeti kullanılamıyor',
   'diag_fail_PROXY_PORT_IN_USE': 'Proxy bağlantı noktası kullanımda',
   'diag_fail_PHYSICAL_IPV4_UNAVAILABLE': 'Fiziksel IPv4 kullanılamıyor',
