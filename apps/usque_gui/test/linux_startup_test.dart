@@ -151,7 +151,7 @@ void main() {
     }
     expect(engine.validating.isCompleted, isTrue);
     expect(find.byType(ShellScreen), findsOneWidget);
-    expect(find.bySemanticsLabel('Loading Usque'), findsNothing);
+    expect(find.bySemanticsLabel('Loading usque-ios'), findsNothing);
     expect(engine.calls, isNot(contains('connect')));
     // Navigation and local application preferences remain usable.
     await tester.tap(find.text('Profiles').first);

@@ -27,38 +27,54 @@ class HomePhoneHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Row(
-      children: [
-        Semantics(
-          label: 'usque-ios',
-          header: true,
-          excludeSemantics: true,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
+    final brand = Semantics(
+      label: 'usque-ios',
+      header: true,
+      excludeSemantics: true,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const UsqueLogo(size: 40),
+          const SizedBox(width: UsqueSpace.s),
+          Flexible(child: Text('usque-ios', style: theme.textTheme.titleLarge)),
+        ],
+      ),
+    );
+    final account = ControllerSelector<(String, String)>(
+      controller: controller,
+      active: (app) => app.section == AppSection.home,
+      selector: (app) =>
+          (app.strings.accountName(app.activeProfile), app.strings.catalogId),
+      builder: (context, view) =>
+          _AccountChip(controller: controller, name: view.$1),
+    );
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final largeText = MediaQuery.textScalerOf(context).scale(16) >= 24;
+        if (constraints.maxWidth < 340 || largeText) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const UsqueLogo(size: 40),
-              const SizedBox(width: UsqueSpace.s),
-              Text('usque-ios', style: theme.textTheme.titleLarge),
+              brand,
+              const SizedBox(height: UsqueSpace.s),
+              Align(alignment: AlignmentDirectional.centerEnd, child: account),
             ],
-          ),
-        ),
-        const SizedBox(width: UsqueSpace.m),
-        Expanded(
-          child: Align(
-            alignment: AlignmentDirectional.centerEnd,
-            child: ControllerSelector<(String, String)>(
-              controller: controller,
-              active: (app) => app.section == AppSection.home,
-              selector: (app) => (
-                app.strings.accountName(app.activeProfile),
-                app.strings.catalogId,
+          );
+        }
+        return Row(
+          children: [
+            Flexible(child: brand),
+            const SizedBox(width: UsqueSpace.m),
+            Expanded(
+              child: Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: account,
               ),
-              builder: (context, view) =>
-                  _AccountChip(controller: controller, name: view.$1),
             ),
-          ),
-        ),
-      ],
+          ],
+        );
+      },
     );
   }
 }

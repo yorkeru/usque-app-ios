@@ -379,13 +379,17 @@ class _OnboardingScreenState extends State<OnboardingScreen>
       ),
     );
     // The wide brand pane carries the attribution beside the non-affiliation
-    // notice. Narrow steps end with it rather than reserving footer space.
+    // notice. Narrow pinned steps keep it above the fixed actions.
     final Widget? attribution = wide
         ? null
         : _TrademarkAttribution(strings: strings);
     final footer = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
+        if (layout.pinned && attribution != null) ...<Widget>[
+          attribution,
+          const SizedBox(height: UsqueSpace.m),
+        ],
         // Acceptance stays beside the action it unlocks, so a short screen
         // or large text can never scroll it out of reach.
         _OnboardingAnimatedSize(
@@ -515,13 +519,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
     return _PinnedFooterLayout(
       padding: padding,
       body: column(content),
-      note: attribution == null
-          ? null
-          : _ExitFade(
-              animation: _exit,
-              interval: SetupHandoffTiming.form,
-              child: column(attribution),
-            ),
+      note: null,
       footer: _ExitFade(
         animation: _exit,
         interval: SetupHandoffTiming.form,
