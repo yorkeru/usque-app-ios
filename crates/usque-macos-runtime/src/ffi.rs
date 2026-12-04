@@ -477,13 +477,17 @@ pub unsafe extern "C" fn usque_macos_runtime_send_session_packet(
     let Some(session) = (unsafe { bytes(session, session_len, 512) }) else {
         return -1;
     };
-    let Ok(expected) = serde_json::from_slice::<SessionKey>(session) else {
+    let Some(expected) = parse_packet_session(session) else {
         return -1;
     };
     if !matches!(packet[0] >> 4, 4 | 6) {
         return -1;
     }
     queue_packet(handle, packet, Some(&expected))
+}
+fn parse_packet_session(bytes: &[u8]) -> Option<SessionKey> {
+    let key = serde_json::from_slice::<SessionKey>(bytes).ok()?;
+    key.is_valid().then_some(key)
 }
 fn queue_packet(handle: &RuntimeHandle, packet: &[u8], expected: Option<&SessionKey>) -> i32 {
     enqueue_packet(
@@ -499,6 +503,9 @@ fn enqueue_packet(
     packet: &[u8],
     expected: Option<&SessionKey>,
 ) -> i32 {
+    if !valid_ip_packet(packet) {
+        return -1;
+    }
     if snapshot.phase != Phase::Connected {
         return -3;
     }
@@ -518,6 +525,32 @@ fn enqueue_packet(
         Ok(()) => 0,
         Err(tokio::sync::mpsc::error::TrySendError::Full(_)) => -2,
         Err(tokio::sync::mpsc::error::TrySendError::Closed(_)) => -3,
+    }
+}
+fn valid_ip_packet(packet: &[u8]) -> bool {
+    if packet.len() > MAX_PACKET_BYTES {
+        return false;
+    }
+    let Some(first) = packet.first() else {
+        return false;
+    };
+    match first >> 4 {
+        4 => {
+            if packet.len() < 20 {
+                return false;
+            }
+            let header_len = usize::from(first & 0x0f) * 4;
+            let packet_len = usize::from(u16::from_be_bytes([packet[2], packet[3]]));
+            header_len >= 20 && header_len <= packet.len() && packet_len == packet.len()
+        }
+        6 => {
+            if packet.len() < 40 {
+                return false;
+            }
+            let payload_len = usize::from(u16::from_be_bytes([packet[4], packet[5]]));
+            40_usize.saturating_add(payload_len) == packet.len()
+        }
+        _ => false,
     }
 }
 /// Receive a packet: 1=packet, 0=empty/not connected, negative=error.
@@ -726,6 +759,78 @@ mod packet_tests {
     use tokio::sync::mpsc;
     use uuid::Uuid;
 
+    fn ipv4_packet() -> [u8; 20] {
+        let mut packet = [0; 20];
+        packet[0] = 0x45;
+        packet[2..4].copy_from_slice(&20_u16.to_be_bytes());
+        packet
+    }
+
+    fn ipv6_packet() -> [u8; 40] {
+        let mut packet = [0; 40];
+        packet[0] = 0x60;
+        packet
+    }
+
+    #[test]
+    fn packet_ffi_rejects_malformed_ipv4_and_ipv6_lengths() {
+        let current = SessionKey {
+            session_id: Uuid::new_v4(),
+            config_revision: 1,
+            network_generation: 1,
+        };
+        let (outgoing, mut receiver) = mpsc::channel(2);
+        let (_, incoming) = mpsc::channel(1);
+        let endpoint = Mutex::new(PacketEndpoint { outgoing, incoming });
+        let connected = Snapshot {
+            phase: Phase::Connected,
+            session: Some(current.clone()),
+            ..Snapshot::default()
+        };
+
+        let malformed_ipv4 = [0x45, 0, 0, 20];
+        let mut bad_ipv4_total_length = ipv4_packet();
+        bad_ipv4_total_length[3] = 19;
+        let mut bad_ipv4_header_length = ipv4_packet();
+        bad_ipv4_header_length[0] = 0x4f;
+        let mut bad_ipv6_length = ipv6_packet();
+        bad_ipv6_length[5] = 1;
+        for packet in [
+            malformed_ipv4.as_slice(),
+            &bad_ipv4_total_length,
+            &bad_ipv4_header_length,
+            &bad_ipv6_length,
+        ] {
+            assert_eq!(
+                enqueue_packet(connected.clone(), &endpoint, packet, Some(&current)),
+                -1
+            );
+            assert!(receiver.try_recv().is_err());
+        }
+
+        assert_eq!(
+            enqueue_packet(connected.clone(), &endpoint, &ipv4_packet(), Some(&current)),
+            0
+        );
+        assert_eq!(
+            enqueue_packet(connected, &endpoint, &ipv6_packet(), Some(&current)),
+            0
+        );
+        assert_eq!(receiver.try_recv().unwrap().bytes.as_ref(), ipv4_packet());
+        assert_eq!(receiver.try_recv().unwrap().bytes.as_ref(), ipv6_packet());
+    }
+
+    #[test]
+    fn packet_ffi_rejects_zero_network_generation() {
+        let invalid = SessionKey {
+            session_id: Uuid::new_v4(),
+            config_revision: 1,
+            network_generation: 0,
+        };
+        let encoded = serde_json::to_vec(&invalid).unwrap();
+        assert!(parse_packet_session(&encoded).is_none());
+    }
+
     #[test]
     fn delayed_native_packets_cannot_enter_a_replacement_session() {
         let old = SessionKey {
@@ -745,7 +850,7 @@ mod packet_tests {
             session: Some(current.clone()),
             ..Snapshot::default()
         };
-        let packet = [0x45, 0, 0, 20];
+        let packet = ipv4_packet();
         for stale in [
             old,
             SessionKey {

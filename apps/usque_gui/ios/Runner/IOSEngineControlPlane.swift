@@ -143,7 +143,7 @@ final class IOSEngineControlPlane: NSObject, FlutterPlugin, FlutterStreamHandler
   }
 
   private static let capabilities: [String: Any] = [
-    "vpn": false, "system_proxy": false, "vpn_gate_tcp": false,
+    "vpn": IOSVPNControlPlane.runtimeActivationAllowed, "system_proxy": false, "vpn_gate_tcp": false,
     "chain_profile_import": false, "chain_openvpn_udp": false, "chain_wireguard": false,
     "chain_warp_wireguard": false, "chain_proton_vpn": false,
     "proton_account_warp_fallback": false, "proton_server_switching": false,
@@ -473,6 +473,12 @@ final class IOSEngineControlPlane: NSObject, FlutterPlugin, FlutterStreamHandler
       let systemStatus = status["status"] as? String
     else { return unavailableSnapshot("IOS_NETWORK_EXTENSION_STATUS_INVALID") }
     let runtime = status["provider_snapshot"] as? [String: Any]
+    let testBuildTunnelActive = IOSVPNControlPlane.runtimeActivationAllowed
+      && systemStatus == "connected"
+      && runtime?["phase"] as? String == "connected"
+      && runtime?["protection_active"] as? Bool == true
+      && runtime?["network_settings_installed"] as? Bool == true
+      && runtime?["blocked"] as? Bool == false
     let phase: String
     let frontendPhase: String
     let errorCode: Any
@@ -490,9 +496,15 @@ final class IOSEngineControlPlane: NSObject, FlutterPlugin, FlutterStreamHandler
       frontendPhase = "disabled"
       errorCode = NSNull()
     case "connected":
-      phase = "error"
-      frontendPhase = "error"
-      errorCode = "IOS_RUNTIME_UNVERIFIED"
+      if testBuildTunnelActive {
+        phase = "connected"
+        frontendPhase = "active"
+        errorCode = NSNull()
+      } else {
+        phase = "error"
+        frontendPhase = "error"
+        errorCode = "IOS_RUNTIME_UNVERIFIED"
+      }
     case "invalid", "disconnected", "unknown":
       phase = "disconnected"
       frontendPhase = "disabled"
@@ -508,7 +520,9 @@ final class IOSEngineControlPlane: NSObject, FlutterPlugin, FlutterStreamHandler
       "error_code": errorCode,
       "error_retryable": false,
       "warning": observedActive
-        ? "System tunnel state is observed, but iOS production readiness remains disabled."
+        ? (IOSVPNControlPlane.runtimeActivationAllowed
+          ? "TEST BUILD ONLY: verify traffic and leaks manually; iOS production readiness remains disabled."
+          : "System tunnel state is observed, but iOS production readiness remains disabled.")
         : NSNull(),
       "frontends": [[
         "kind": "tunnel",
@@ -522,6 +536,7 @@ final class IOSEngineControlPlane: NSObject, FlutterPlugin, FlutterStreamHandler
       "ios_vpn_data_plane_ready": false,
       "ios_runtime_unverified": true,
       "production_capable": false,
+      "ios_device_test_build": IOSVPNControlPlane.runtimeActivationAllowed,
     ]
     if let runtime { snapshot["ios_provider_snapshot"] = runtime }
     return snapshot

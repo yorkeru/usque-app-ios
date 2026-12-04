@@ -8,6 +8,11 @@ on:
     types: [opened, synchronize, reopened, ready_for_review, edited]
   workflow_dispatch:
     inputs:
+      build_test_ipa:
+        description: Package an unsigned iOS device-test IPA (not production-ready)
+        required: true
+        type: boolean
+        default: false
       build_ipa:
         description: Export a signed IPA (requires the ios-signing environment)
         required: true
@@ -231,6 +236,101 @@ jobs:
             target/ios/iphonesimulator/release/libusque_macos_runtime.a
             apps/usque_gui/build/ios/iphonesimulator/Runner.app
             apps/usque_gui/build/ios/iphoneos/Runner.app
+
+      - name: Package explicitly marked unsigned iOS device-test IPA
+        if: ${{ (github.event_name == 'workflow_dispatch' && inputs.build_test_ipa) || (github.event_name == 'push' && startsWith(github.ref, 'refs/heads/release/ios-device-test-')) }}
+        shell: bash
+        working-directory: apps/usque_gui
+        run: |
+          set -euo pipefail
+          app="build/ios/iphoneos/Runner.app"
+          extension="$app/PlugIns/PacketTunnel.appex"
+          test -d "$app"
+          test -d "$extension"
+          /usr/libexec/PlistBuddy -c 'Set :USQUEDeviceTestBuild YES' "$app/Info.plist"
+          /usr/libexec/PlistBuddy -c 'Set :CFBundleDisplayName "Usque TEST"' "$app/Info.plist"
+          /usr/libexec/PlistBuddy -c 'Set :USQUEDeviceTestBuild YES' "$extension/Info.plist"
+          python3 - "$app/Info.plist" "$extension/Info.plist" <<'PY'
+          import plistlib
+          import sys
+
+          app_path, extension_path = sys.argv[1:]
+          with open(app_path, "rb") as source:
+              app_info = plistlib.load(source)
+          with open(extension_path, "rb") as source:
+              extension_info = plistlib.load(source)
+          for key in ("CFBundleShortVersionString", "CFBundleVersion"):
+              value = app_info.get(key)
+              if not isinstance(value, str) or not value.strip():
+                  raise SystemExit(f"Runner is missing required version metadata: {key}")
+              extension_info[key] = value
+          with open(extension_path, "wb") as output:
+              plistlib.dump(extension_info, output, fmt=plistlib.FMT_XML)
+          PY
+          test "$(/usr/libexec/PlistBuddy -c 'Print :USQUEDeviceTestBuild' "$app/Info.plist")" = YES
+          test "$(/usr/libexec/PlistBuddy -c 'Print :USQUEDeviceTestBuild' "$extension/Info.plist")" = YES
+          for bundle in "$app" "$extension"; do
+            if [[ -d "$bundle/_CodeSignature" ]] || /usr/bin/codesign -dv --verbose=2 "$bundle" >/dev/null 2>&1; then
+              echo "Top-level device-test bundle must remain unsigned: $bundle" >&2
+              exit 1
+            fi
+          done
+
+          package_root="$RUNNER_TEMP/usque-ios-device-test-package"
+          ipa="$RUNNER_TEMP/usque-ios-device-test.ipa"
+          rm -rf "$package_root" "$ipa"
+          mkdir -p "$package_root/Payload"
+          ditto "$app" "$package_root/Payload/Runner.app"
+          (cd "$package_root" && /usr/bin/zip -qry -X "$ipa" Payload)
+          test -s "$ipa"
+          unzip -t "$ipa"
+          python3 - "$ipa" <<'PY'
+          import sys
+          import zipfile
+          import plistlib
+
+          path = sys.argv[1]
+          with zipfile.ZipFile(path) as archive:
+              names = archive.namelist()
+              app_info_path = "Payload/Runner.app/Info.plist"
+              extension_info_path = "Payload/Runner.app/PlugIns/PacketTunnel.appex/Info.plist"
+              if app_info_path not in names or extension_info_path not in names:
+                  raise SystemExit("IPA is missing Runner or Packet Tunnel metadata")
+              app = plistlib.loads(archive.read(app_info_path))
+              extension = plistlib.loads(archive.read(extension_info_path))
+              if app.get("USQUEDeviceTestBuild") != "YES":
+                  raise SystemExit("Runner is not explicitly marked as a device-test build")
+              if extension.get("USQUEDeviceTestBuild") != "YES":
+                  raise SystemExit("Packet Tunnel is not explicitly marked as a device-test build")
+              if app.get("CFBundleDisplayName") != "Usque TEST":
+                  raise SystemExit("Test build display name is missing")
+              if extension.get("CFBundleIdentifier") != "io.github.georgexie2333.usque.PacketTunnel":
+                  raise SystemExit("Unexpected Packet Tunnel bundle identifier")
+              for key in ("CFBundleShortVersionString", "CFBundleVersion"):
+                  value = app.get(key)
+                  if not isinstance(value, str) or not value.strip():
+                      raise SystemExit(f"Runner is missing required version metadata: {key}")
+                  if extension.get(key) != value:
+                      raise SystemExit(f"Packet Tunnel version metadata does not match Runner: {key}")
+              if extension.get("NSExtension", {}).get("NSExtensionPointIdentifier") != "com.apple.networkextension.packet-tunnel":
+                  raise SystemExit("Unexpected Network Extension point")
+              signature_roots = (
+                  "Payload/Runner.app/_CodeSignature/",
+                  "Payload/Runner.app/PlugIns/PacketTunnel.appex/_CodeSignature/",
+              )
+              if any(name.startswith(root) for name in names for root in signature_roots):
+                  raise SystemExit("Unsigned device-test IPA unexpectedly signs Runner or Packet Tunnel")
+          print("Verified explicit test-only markers and embedded Packet Tunnel in unsigned IPA")
+          PY
+
+      - name: Upload unsigned iOS device-test IPA artifact
+        if: ${{ (github.event_name == 'workflow_dispatch' && inputs.build_test_ipa) || (github.event_name == 'push' && startsWith(github.ref, 'refs/heads/release/ios-device-test-')) }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: usque-ios-device-test-unsigned-ipa
+          path: ${{ runner.temp }}/usque-ios-device-test.ipa
+          if-no-files-found: error
+          retention-days: 30
 
   export-ipa:
     name: Signed IPA export

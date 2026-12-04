@@ -24,7 +24,7 @@ UsqueMacosRuntime *usque_macos_runtime_create(UsqueMacosPlatformCallback, void *
 UsqueMacosRuntime *usque_macos_runtime_create_with_broker(UsqueMacosPlatformCallback, UsqueMacosCredentialCallback, void *);
 int32_t usque_macos_runtime_command(UsqueMacosRuntime *, const uint8_t *, size_t, UsqueMacosBuffer *);
 int32_t usque_macos_runtime_snapshot(UsqueMacosRuntime *, UsqueMacosBuffer *);
-/* 0 queued, -2 backpressure, -3 not connected. */
+/* 0 queued, -1 invalid argument/IP packet, -2 backpressure, -3 not connected. */
 int32_t usque_macos_runtime_send_packet(UsqueMacosRuntime *, const uint8_t *, size_t);
 /* Same result codes; session JSON binds a packet to its exact active generation. */
 int32_t usque_macos_runtime_send_session_packet(UsqueMacosRuntime *, const uint8_t *, size_t, const uint8_t *, size_t);

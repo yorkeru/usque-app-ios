@@ -238,7 +238,11 @@ VPN、SOCKS5 和 HTTP 默认开启，系统代理默认关闭。它们共用一�
 
 [Zero Trust 注册](docs/ZERO_TRUST_EXPERIMENTAL.md)仍属实验性功能：可以用组织身份建立 MASQUE 公网隧道，
 但不提供完整的 Cloudflare One™ Client 功能。
-当前不提供 iOS 客户端、应用商店分发或公开命令行工具。iOS 源码已接入 Flutter Engine/Event 通道、受限的 Consumer WARP identity onboarding、共享 Keychain broker、Rust Packet Tunnel runtime 与 packetFlow 桥。VPN 启动仍保持 fail-closed：endpoint 排除路由按 IP 而非 socket 隔离，且尚未进行签名真机流量与泄漏验收，因此源码工程不能视为可用 VPN 客户端；详见 [iOS 工程与云端构建说明](docs/IOS_PORT.md)。
+当前不提供 iOS 应用商店分发或公开命令行工具。iOS 源码已接入 Flutter Engine/Event 通道、受限的 Consumer WARP identity onboarding、共享 Keychain broker、Rust Packet Tunnel runtime 与 packetFlow 桥。普通构建仍 fail-closed；只有带明确测试标记的设备验收 IPA 才能尝试启动隧道。签名真机流量与泄漏尚未验收，因此这不是可用 VPN 客户端；详见 [iOS 工程与云端构建说明](docs/IOS_PORT.md)。
+
+**iOS 真机验收 IPA（不是可用 VPN）：**[下载无签名 r2 测试 IPA](https://github.com/yorkeru/usque-app-ios/releases/download/ios-self-sign-test-2026-12-04-r2/usque-ios-device-test-2026-12-04-r2.ipa)。SHA-256：`42e4d29c3ddd00f8dae7003186443fcb784bb684fdc86bfe1f96100630bcdf67`。主屏幕名称为 **Usque TEST**。旧版因 `PacketTunnel.appex` 缺少 `CFBundleVersion` 已被取代，请勿安装。
+
+r2 已核验 Runner 与 Packet Tunnel 版本相同（`0.3.5`、build `31`），测试标记、扩展 ID/类型、arm64 二进制均正确，且主 App 与扩展顶层未签名（[iOS 构建记录](https://github.com/yorkeru/usque-app-ios/actions/runs/47310650547)）。仍需使用匹配的 Runner 和 Packet Tunnel provisioning profile 自行重签，profile 必须允许 Packet Tunnel entitlement。它仅用于计划中的真机验收；IPv4/IPv6 流量、DNS/泄漏、停止、切网与睡眠恢复仍未验证，请勿依赖它保护日常流量。
 
 ### v0.3.5 的 macOS 支持
 

@@ -12,6 +12,8 @@
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
 	<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+	<key>USQUEDeviceTestBuild</key>
+	<string>NO</string>
 	<key>UsqueKeychainAccessGroup</key>
 	<string>$(AppIdentifierPrefix)io.github.georgexie2333.usque.shared</string>
 	<key>CFBundleInfoDictionaryVersion</key>

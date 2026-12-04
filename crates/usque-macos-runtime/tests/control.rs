@@ -173,6 +173,21 @@ async fn wait_phase(controller: &Controller, expected: Phase) -> Snapshot {
 }
 
 #[tokio::test]
+async fn start_rejects_zero_network_generation_before_admission() {
+    let (controller, evidence, mut key) = setup(4);
+    key.network_generation = 0;
+
+    assert_eq!(
+        controller
+            .submit(envelope(&key, start_command(false)))
+            .unwrap_err(),
+        ControlError::InvalidRequest
+    );
+    assert_eq!(controller.snapshot(), Snapshot::default());
+    assert!(evidence.events.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
 async fn acceptance_is_not_connection_and_stop_reverses_order() {
     let (controller, evidence, key) = setup(4);
     let accepted = controller

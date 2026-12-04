@@ -14,6 +14,9 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
   private static let maximumControlBytes = 2 * 1024 * 1024
   private static let callbackTimeout: TimeInterval = 15
   private static let startupTimeout: TimeInterval = 90
+  private static var deviceTestBuildEnabled: Bool {
+    Bundle.main.object(forInfoDictionaryKey: "USQUEDeviceTestBuild") as? String == "YES"
+  }
 
   private let lifecycleQueue = DispatchQueue(
     label: "io.github.georgexie2333.usque.packet-tunnel.lifecycle",
@@ -50,13 +53,17 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
     options: [String: NSObject]?,
     completionHandler: @escaping (Error?) -> Void
   ) {
+    guard Self.deviceTestBuildEnabled else {
+      completionHandler(Self.error(1, "Only the explicitly marked iOS device-test build may start a VPN."))
+      return
+    }
     guard usque_macos_protocol_version() == Self.expectedRuntimeProtocolVersion,
       RustPacketFlowBridge.packetIOABISymbolsAreLinked
     else {
       completionHandler(Self.error(2, "The linked Rust runtime is unsupported."))
       return
     }
-    guard let payload = options?[Self.startOptionKey] as? Data,
+    guard var payload = options?[Self.startOptionKey] as? Data,
       payload.count > 0,
       payload.count <= Self.maximumControlBytes,
       let start = Self.validateStartEnvelope(payload)
@@ -64,6 +71,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
       completionHandler(Self.error(3, "A valid, one-time iOS VPN start request is required."))
       return
     }
+    defer { payload.resetBytes(in: 0..<payload.count) }
 
     stateLock.lock()
     guard runtime == nil, session == nil, !stopping, !teardownInProgress,
@@ -89,7 +97,10 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
     protectionActive = false
     stateLock.unlock()
 
-    lifecycleQueue.async { [weak self] in
+    let oneShotEnvelope = payload
+    lifecycleQueue.async { [weak self, oneShotEnvelope] in
+      var envelope = oneShotEnvelope
+      defer { envelope.resetBytes(in: 0..<envelope.count) }
       guard let self else { return }
       let context = Unmanaged.passRetained(self).toOpaque()
       guard let handle = usque_macos_runtime_create_with_broker(
@@ -107,7 +118,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
       self.runtimeContext = context
       self.stateLock.unlock()
 
-      let (status, reply) = self.submit(payload, to: handle)
+      let (status, reply) = self.submit(envelope, to: handle)
       guard status == 0, reply?["acceptance"] as? String == "accepted" else {
         self.failAndCleanStart(Self.error(6, "The iOS VPN start request was rejected."))
         return
@@ -122,7 +133,10 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
   ) {
     stateLock.lock()
     stopping = true
+    blocked = true
+    let bridge = packetBridge
     stateLock.unlock()
+    bridge?.blockForwardingImmediately()
     lifecycleQueue.async { [weak self] in
       self?.stopRuntimeAndFinish(completionHandler)
     }
@@ -201,31 +215,29 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
       }
       stateLock.lock()
       let currentGeneration = Self.positiveInteger(session?["network_generation"])
-      let network = currentNetwork
       let allowedEndpoints = endpointAddresses
       let expectedPort = endpointPort
-      let alreadySelected = currentRemoteAddress == target.host
-      let settingsInstalled = tunnelSettingsInstalled
+      let selectedRemote = currentRemoteAddress
+      let settingsInstalled = tunnelSettingsInstalled && currentNetwork != nil
       stateLock.unlock()
       guard let currentGeneration,
         let expectedPort,
         generation == currentGeneration,
         allowedEndpoints.contains(target.host),
         target.port == expectedPort,
+        let selectedRemote,
+        target.host == selectedRemote,
         Self.socketFamilyMatches(
           descriptor: Int32(socket),
           host: target.host,
           protocolNumber: protocolNumber
         ),
-        settingsInstalled,
-        let network
+        settingsInstalled
       else { return -1 }
-      if !alreadySelected {
-        guard apply(network: network, remoteAddress: target.host) else { return -1 }
-        stateLock.lock()
-        currentRemoteAddress = target.host
-        stateLock.unlock()
-      }
+      // Pin tunnelRemoteAddress before installing full-tunnel routes. The
+      // transport may probe IPv4 and IPv6 concurrently; admitting a different
+      // candidate here could change iOS's outer-traffic exclusion while the
+      // first socket is still connecting. Other candidates fail closed.
       // iOS does not expose Android's protect(fd). In includeAllNetworks mode,
       // Apple automatically excludes traffic communicating directly with the
       // VPN server. Do not install an IP-prefix exception here: it would also
@@ -735,7 +747,9 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
       return nil
     }
     let endpoints = [ipv4, ipv6]
-    let preferred = (ipPolicy == "ipv6_only" || ipPolicy == "prefer_ipv6") ? ipv6 : ipv4
+    let preferred = (ipPolicy == "auto" || ipPolicy == "ipv6_only" || ipPolicy == "prefer_ipv6")
+      ? ipv6
+      : ipv4
     var normalizedSession = session
     normalizedSession["session_id"] = sessionUUID.uuidString.lowercased()
     guard let sessionJSON = try? JSONSerialization.data(withJSONObject: normalizedSession, options: [.sortedKeys]),
