@@ -139,6 +139,20 @@ def main() -> int:
         and extension_info.get("CFBundleVersion") == "$(FLUTTER_BUILD_NUMBER)",
         "Packet Tunnel Info.plist must directly use Flutter build version variables for install placeholders",
     )
+    for config_id, xcconfig in (
+        ("A1000000000000000000000C", "9740EEB21CF90195004384FC"),
+        ("A1000000000000000000000D", "7AFA3C8E1D35360C0083082E"),
+        ("A1000000000000000000000E", "7AFA3C8E1D35360C0083082E"),
+    ):
+        config_body = pbx_object_body(project, config_id) or ""
+        require(
+            re.search(
+                rf"baseConfigurationReference\s*=\s*{xcconfig}\b", config_body
+            )
+            is not None,
+            "Packet Tunnel build configurations must inherit Flutter's xcconfig "
+            "so FLUTTER_BUILD_NAME and FLUTTER_BUILD_NUMBER expand",
+        )
     require(
         "title: 'usque-ios'" in (ROOT / "apps/usque_gui/lib/app.dart").read_text()
         and app_info.get("CFBundleDisplayName") == "usque-ios"
