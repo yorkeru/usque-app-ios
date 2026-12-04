@@ -68,6 +68,12 @@
 
 独立的仓库级 [CI run 47274751320](https://github.com/yorkeru/usque-app-ios/actions/runs/47274751320) 仍有格式、lint、依赖审计及其他平台检查失败；相同失败项在前一提交 `06c26937` 的 CI 运行中已存在。因此这里只能说 iOS build 与 CodeQL 通过，不能称整个仓库 CI 全绿。
 
+### 安装失败修正：r2
+
+上一版 IPA 的 `PacketTunnel.appex/Info.plist` 实际缺少 `CFBundleVersion` 和 `CFBundleShortVersionString`，导致 iOS 安装时报 `bundleVersion must be set in placeholder attributes for an app extension placeholder`。修复将扩展 plist 改为直接引用 Flutter 版本变量；打包时再以 Runner 的已展开版本值写入扩展，并在上传前强制检查两个字段均存在且完全相同。
+
+[iOS build run 47310650547](https://github.com/yorkeru/usque-app-ios/actions/runs/47310650547) 在提交 `3e74e138f56e9fd28afaa733294b95285041a123` 上成功。下载后的 r2 IPA 已独立核验：Runner 与扩展版本均为 `0.3.5`、build `31`；Packet Tunnel Bundle ID、扩展类型和测试标记正确；Runner 与扩展二进制均为 arm64，两个顶层包未签名。IPA SHA-256：`42e4d29c3ddd00f8dae7003186443fcb784bb684fdc86bfe1f96100630bcdf67`。可从 [r2 自签验收预发布](https://github.com/yorkeru/usque-app-ios/releases/tag/ios-self-sign-test-2026-12-04-r2) 获取。旧标签 `ios-self-sign-test-2026-12-04` 已标记为已取代，请勿安装。
+
 ## 当前交付边界
 
-源码已包含受双重 test-only 标记保护的 Packet Tunnel 启动路径；已验证的无签名验收 IPA 发布为 [iOS 自签测试预发布](https://github.com/yorkeru/usque-app-ios/releases/tag/ios-self-sign-test-2026-12-04)，需由测试者使用自己的 Apple 团队签名。iOS build 与 IPA 包结构核验已通过，但不能替代签名安装后的 iPhone 流量验证。IPv4/IPv6、DNS/隧道泄漏、停止、切网及睡眠恢复仍未完成真机验收，因此当前产物不能视为可用 VPN。继续移植与验收清单见 `IOS_PORT.md`。
+源码已包含受双重 test-only 标记保护的 Packet Tunnel 启动路径；修正后的无签名验收 IPA 已发布为 [r2 iOS 自签测试预发布](https://github.com/yorkeru/usque-app-ios/releases/tag/ios-self-sign-test-2026-12-04-r2)，需由测试者使用自己的 Apple 团队签名。构建与 IPA 包结构核验不能替代签名安装后的 iPhone 流量验证。IPv4/IPv6、DNS/隧道泄漏、停止、切网及睡眠恢复仍未完成真机验收，因此当前产物不能视为可用 VPN。继续移植与验收清单见 `IOS_PORT.md`。

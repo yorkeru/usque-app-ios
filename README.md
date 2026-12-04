@@ -246,7 +246,9 @@ Ordinary builds remain fail-closed; only the explicitly marked device-test IPA
 can attempt a tunnel. Signed-device traffic/leak validation has not run, so this
 is not a usable VPN client. See the [iOS build and signing notes](docs/IOS_PORT.md).
 
-**iOS device-test IPA (not a usable VPN):** [Download the unsigned test IPA](https://github.com/yorkeru/usque-app-ios/releases/download/ios-self-sign-test-2026-12-04/usque-ios-device-test-2026-12-04.ipa). SHA-256: `445533489d3c34ac57a7df17e83a74ed9f92dfb8fffdf6cd19636f97c2e6a117`. The Home Screen name is **Usque TEST**. You must re-sign it with matching Runner and Packet Tunnel provisioning profiles that permit the Packet Tunnel entitlement. The test marker permits connection attempts for planned device checks only; IPv4/IPv6 traffic, DNS/leaks, stop, network changes and sleep/wake remain unverified. Do not rely on it to protect everyday traffic.
+**iOS device-test IPA (not a usable VPN):** [Download the unsigned r2 test IPA](https://github.com/yorkeru/usque-app-ios/releases/download/ios-self-sign-test-2026-12-04-r2/usque-ios-device-test-2026-12-04-r2.ipa). SHA-256: `42e4d29c3ddd00f8dae7003186443fcb784bb684fdc86bfe1f96100630bcdf67`. The Home Screen name is **Usque TEST**. The previous revision is superseded because `PacketTunnel.appex` was missing `CFBundleVersion`; do not install the old release.
+
+The r2 IPA was checked for matching Runner/Packet Tunnel versions (`0.3.5`, build `31`), test markers, extension ID/type, arm64 binaries and absent top-level signatures ([iOS build run](https://github.com/yorkeru/usque-app-ios/actions/runs/47310650547)). It is unsigned and must be re-signed with matching Runner and Packet Tunnel provisioning profiles that permit the Packet Tunnel entitlement. It is only for planned device checks: actual IPv4/IPv6 traffic, DNS/leaks, stop, network changes and sleep/wake remain unverified. Do not rely on it to protect everyday traffic.
 
 ### macOS in v0.3.5
 
