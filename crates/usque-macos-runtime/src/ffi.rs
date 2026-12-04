@@ -901,16 +901,19 @@ mod packet_tests {
     #[test]
     fn ios_identity_ffi_rejects_invalid_and_oversized_values() {
         assert_eq!(
+            // SAFETY: a null pointer with zero length is the documented empty input.
             unsafe { usque_macos_validate_warp_identity(ptr::null(), 0) },
             -1
         );
         let invalid = b"not-a-warp-identity";
         assert_eq!(
+            // SAFETY: the pointer and length describe a live byte-string literal.
             unsafe { usque_macos_validate_warp_identity(invalid.as_ptr(), invalid.len()) },
             -2
         );
         let oversized = vec![b'x'; 32 * 1024 + 1];
         assert_eq!(
+            // SAFETY: the pointer and length describe a live vector owned by this test.
             unsafe { usque_macos_validate_warp_identity(oversized.as_ptr(), oversized.len()) },
             -1
         );
@@ -924,6 +927,7 @@ mod packet_tests {
             br#"{"method":"zeroTrust","locale":"en","terms_accepted":true,"license_key":null}"#;
         let mut output = Buffer::default();
         assert_eq!(
+            // SAFETY: the request slice is live and output is an exclusively borrowed buffer.
             unsafe {
                 usque_macos_register_ios_consumer_identity(
                     not_accepted.as_ptr(),
@@ -934,6 +938,7 @@ mod packet_tests {
             -2
         );
         assert_eq!(
+            // SAFETY: the request slice is live and output is an exclusively borrowed buffer.
             unsafe {
                 usque_macos_register_ios_consumer_identity(
                     unsupported.as_ptr(),

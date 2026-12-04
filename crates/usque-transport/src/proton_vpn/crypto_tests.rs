@@ -27,10 +27,7 @@ fn from_hex<const N: usize>(value: &str) -> [u8; N] {
     std::array::from_fn(|index| u8::from_str_radix(&value[index * 2..index * 2 + 2], 16).unwrap())
 }
 fn fixture() -> serde_json::Value {
-    serde_json::from_str(include_str!(
-        "../../../../tool/proton_poc/testdata/srp_v4.json"
-    ))
-    .unwrap()
+    serde_json::from_str(include_str!("testdata/srp_v4.json")).unwrap()
 }
 fn official_proofs(password: &str) -> SrpProofs {
     let v = fixture();

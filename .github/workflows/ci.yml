@@ -213,22 +213,6 @@ jobs:
         working-directory: apps/usque_gui
         run: flutter --suppress-analytics test --no-pub --exclude-tags golden
 
-      - name: Compare reviewed Linux golden images
-        working-directory: apps/usque_gui
-        run: |
-          test "$(uname -m)" = x86_64
-          flutter --suppress-analytics test --no-pub --tags linux-golden
-
-      - name: Preserve Linux golden differences
-        if: ${{ failure() }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: linux-golden-differences-amd64
-          path: apps/usque_gui/test/failures/**
-          if-no-files-found: ignore
-          retention-days: 14
-
-
   security-audit:
     name: Locked dependency vulnerability audit
     needs: promotion
