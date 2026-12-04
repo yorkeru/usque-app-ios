@@ -9,7 +9,7 @@ enum IOSOnboardingDiagnosticsReport {
     "idle", "submitting", "reconciling", "ready", "interrupted", "failed", "unavailable",
   ]
   private static let allowedFailureCategories: Set<String> = [
-    "invalid_request", "registration_failed", "secure_storage_failed",
+    "invalid_request", "registration_failed", "secure_storage_failed", "keychain_group_unavailable",
     "local_persistence_failed", "unsupported_operation", "setup_recovery_required",
     "interrupted", "engine_or_timeout", "other", "unknown",
   ]
@@ -950,11 +950,12 @@ final class IOSEngineControlPlane: NSObject, FlutterPlugin, FlutterStreamHandler
         let bytes = raw.bindMemory(to: UInt8.self)
         return usque_macos_validate_warp_identity(bytes.baseAddress, identity.count) == 0
       }
-      let stored = isValid && self.saveIdentity(identity, profileID: profileID)
+      let storeStatus = isValid ? self.saveIdentity(identity, profileID: profileID) : errSecParam
       identity.resetBytes(in: 0..<identity.count)
-      guard stored else {
+      guard storeStatus == errSecSuccess else {
+        let code = storeStatus == errSecMissingEntitlement ? "IDENTITY_KEYCHAIN_UNAVAILABLE" : "IDENTITY_STORAGE_FAILED"
         DispatchQueue.main.async {
-          result(FlutterError(code: "IDENTITY_STORAGE_FAILED", message: "The identity could not be securely stored.", details: nil))
+          result(FlutterError(code: code, message: "The identity could not be securely stored.", details: nil))
         }
         return
       }
@@ -983,8 +984,8 @@ final class IOSEngineControlPlane: NSObject, FlutterPlugin, FlutterStreamHandler
     return valid
   }
 
-  private func saveIdentity(_ identity: Data, profileID: String) -> Bool {
-    guard let accessGroup = Self.keychainAccessGroup else { return false }
+  private func saveIdentity(_ identity: Data, profileID: String) -> OSStatus {
+    guard let accessGroup = Self.keychainAccessGroup else { return errSecMissingEntitlement }
     let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
                                 kSecAttrService as String: Self.identityService,
                                 kSecAttrAccount as String: profileID.lowercased(),
@@ -992,11 +993,10 @@ final class IOSEngineControlPlane: NSObject, FlutterPlugin, FlutterStreamHandler
     let attributes: [String: Any] = [kSecValueData as String: identity,
                                      kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly]
     let update = SecItemUpdate(query as CFDictionary, attributes as CFDictionary)
-    if update == errSecSuccess { return true }
-    guard update == errSecItemNotFound else { return false }
+    guard update == errSecItemNotFound else { return update }
     var add = query
     for (key, value) in attributes { add[key] = value }
-    return SecItemAdd(add as CFDictionary, nil) == errSecSuccess
+    return SecItemAdd(add as CFDictionary, nil)
   }
 
   private func deleteIdentity(profileID: String) {
@@ -1009,10 +1009,7 @@ final class IOSEngineControlPlane: NSObject, FlutterPlugin, FlutterStreamHandler
   }
 
   private static var keychainAccessGroup: String? {
-    guard let group = Bundle.main.object(forInfoDictionaryKey: "UsqueKeychainAccessGroup") as? String,
-          let bundleID = Bundle.main.bundleIdentifier,
-          group.hasSuffix(bundleID + ".shared"), !group.contains("$(AppIdentifierPrefix)") else { return nil }
-    return group
+    UsqueSharedKeychainGroup.resolve()
   }
 
   private static func flutterError(code: String, message: String) -> FlutterError {
@@ -1022,5 +1019,60 @@ final class IOSEngineControlPlane: NSObject, FlutterPlugin, FlutterStreamHandler
   private static func encode(_ profiles: [[String: Any]]) -> String {
     guard let data = try? JSONSerialization.data(withJSONObject: profiles, options: [.fragmentsAllowed]) else { return "[]" }
     return String(data: data, encoding: .utf8) ?? "[]"
+  }
+}
+
+/// Resolves the shared Keychain access group at run time. Unsigned device-test
+/// builds expand `$(AppIdentifierPrefix)` to an empty string, and re-signing
+/// later adds the signer's Team ID only to the entitlements, so the prefix is
+/// read from the access group the signed process actually owns.
+enum UsqueSharedKeychainGroup {
+  static let suffix = "io.github.georgexie2333.usque.shared"
+  private static let probeService = "io.github.georgexie2333.usque.keychain-prefix"
+  private static let lock = NSLock()
+  private static var cached: String?
+
+  static func resolve() -> String? {
+    lock.lock()
+    defer { lock.unlock() }
+    if let cached { return cached }
+    guard let template = Bundle.main.object(forInfoDictionaryKey: "UsqueKeychainAccessGroup") as? String,
+      template == suffix || template.hasSuffix("." + suffix),
+      !template.contains("$("),
+      let prefix = signedAppIdentifierPrefix()
+    else { return nil }
+    let group = prefix + "." + suffix
+    cached = group
+    return group
+  }
+
+  private static func signedAppIdentifierPrefix() -> String? {
+    let query: [String: Any] = [
+      kSecClass as String: kSecClassGenericPassword,
+      kSecAttrService as String: probeService,
+      kSecAttrAccount as String: "app-identifier-prefix",
+      kSecReturnAttributes as String: true,
+      kSecMatchLimit as String: kSecMatchLimitOne,
+    ]
+    var item: CFTypeRef?
+    var status = SecItemCopyMatching(query as CFDictionary, &item)
+    if status == errSecItemNotFound {
+      var add = query
+      add.removeValue(forKey: kSecMatchLimit as String)
+      add[kSecValueData as String] = Data([0])
+      add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+      item = nil
+      status = SecItemAdd(add as CFDictionary, &item)
+    }
+    guard status == errSecSuccess,
+      let attributes = item as? [String: Any],
+      let group = attributes[kSecAttrAccessGroup as String] as? String,
+      let dot = group.firstIndex(of: ".")
+    else { return nil }
+    let prefix = String(group[..<dot])
+    guard prefix.count == 10,
+      prefix.unicodeScalars.allSatisfy({ ("A"..."Z").contains($0) || ("0"..."9").contains($0) })
+    else { return nil }
+    return prefix
   }
 }

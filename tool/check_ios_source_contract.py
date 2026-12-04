@@ -243,6 +243,18 @@ def main() -> int:
         "profiles must be sanitized in the App Group and identities stored in shared Keychain",
     )
     require(
+        all(
+            "enum UsqueSharedKeychainGroup" in source
+            and "signedAppIdentifierPrefix()" in source
+            and "kSecReturnAttributes" in source
+            for source in (engine, provider)
+        )
+        and "UsqueSharedKeychainGroup.resolve()" in engine
+        and "UsqueSharedKeychainGroup.resolve()" in provider
+        and "IDENTITY_KEYCHAIN_UNAVAILABLE" in engine,
+        "Runner and Packet Tunnel must resolve the re-signed Team ID prefix for the shared Keychain group",
+    )
+    require(
         "usque_macos_runtime.h" in runner_bridge,
         "Runner must import the Rust identity C ABI through its bridging header",
     )

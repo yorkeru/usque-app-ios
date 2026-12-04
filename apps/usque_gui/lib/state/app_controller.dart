@@ -31,13 +31,16 @@ class _AdsRulesWork {
 /// A one-shot navigation request, consumed by the shell's leave protection.
 enum ProfilesDestination { root, accounts }
 
-String _failureCategoryForCode(String? code) => switch (code) {
+/// Maps an engine error code to the privacy-safe onboarding diagnostics category.
+@visibleForTesting
+String onboardingFailureCategoryForCode(String? code) => switch (code) {
   'IDENTITY_REQUEST_INVALID' ||
   'INVALID_REQUEST' ||
   'CONFIGURATION_INVALID' => 'invalid_request',
   'IDENTITY_REGISTRATION_FAILED' ||
   'REGISTRATION_FAILED' => 'registration_failed',
   'IDENTITY_STORAGE_FAILED' => 'secure_storage_failed',
+  'IDENTITY_KEYCHAIN_UNAVAILABLE' => 'keychain_group_unavailable',
   'LOCAL_PREFERENCES_FAILED' => 'local_persistence_failed',
   'IOS_UNSUPPORTED' ||
   'INITIAL_IDENTITY_UNSUPPORTED' ||
@@ -1376,7 +1379,7 @@ class AppController extends ChangeNotifier {
             if (_disposed || generation != _dataGeneration || _clearing) {
               return;
             }
-            _onboardingFailureCategory = _failureCategoryForCode(
+            _onboardingFailureCategory = onboardingFailureCategoryForCode(
               error is EngineException ? error.code : null,
             );
             // A failed IPC response cannot establish that a mutating request failed.
@@ -1640,7 +1643,7 @@ class AppController extends ChangeNotifier {
       return true;
     } on Object catch (error) {
       if (_disposed || generation != _dataGeneration || _clearing) return false;
-      _onboardingFailureCategory = _failureCategoryForCode(
+      _onboardingFailureCategory = onboardingFailureCategoryForCode(
         error is EngineException ? error.code : null,
       );
       if (error is EngineException &&
@@ -1733,7 +1736,9 @@ class AppController extends ChangeNotifier {
     };
     if (state.phase == InitialIdentityPhase.failed &&
         state.errorCode.isNotEmpty) {
-      _onboardingFailureCategory = _failureCategoryForCode(state.errorCode);
+      _onboardingFailureCategory = onboardingFailureCategoryForCode(
+        state.errorCode,
+      );
       lastError = userFacingFailure(strings, code: state.errorCode);
     } else if (state.phase == InitialIdentityPhase.completed) {
       _onboardingFailureCategory = null;
