@@ -187,6 +187,29 @@ jobs:
             exit "$status"
           fi
 
+      - name: Verify simulator app and Packet Tunnel version metadata
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import plistlib
+          from pathlib import Path
+
+          app = Path("apps/usque_gui/build/ios/iphonesimulator/Runner.app")
+          extension = app / "PlugIns/PacketTunnel.appex"
+          app_info = plistlib.loads((app / "Info.plist").read_bytes())
+          extension_info = plistlib.loads((extension / "Info.plist").read_bytes())
+          for key in ("CFBundleShortVersionString", "CFBundleVersion"):
+              app_value = app_info.get(key)
+              extension_value = extension_info.get(key)
+              if not isinstance(app_value, str) or not app_value.strip():
+                  raise SystemExit(f"Simulator Runner is missing {key}")
+              if extension_value != app_value:
+                  raise SystemExit(
+                      f"Simulator Packet Tunnel {key} {extension_value!r} does not match Runner {app_value!r}"
+                  )
+          print("Simulator Runner and Packet Tunnel version metadata match.")
+          PY
+
       - name: Run iOS native unit tests on an available simulator
         shell: bash
         run: |
