@@ -248,7 +248,7 @@ jobs:
           test -d "$app"
           test -d "$extension"
           /usr/libexec/PlistBuddy -c 'Set :USQUEDeviceTestBuild YES' "$app/Info.plist"
-          /usr/libexec/PlistBuddy -c 'Set :CFBundleDisplayName Usque TEST' "$app/Info.plist"
+          /usr/libexec/PlistBuddy -c 'Set :CFBundleDisplayName "Usque TEST"' "$app/Info.plist"
           /usr/libexec/PlistBuddy -c 'Set :USQUEDeviceTestBuild YES' "$extension/Info.plist"
           test "$(/usr/libexec/PlistBuddy -c 'Print :USQUEDeviceTestBuild' "$app/Info.plist")" = YES
           test "$(/usr/libexec/PlistBuddy -c 'Print :USQUEDeviceTestBuild' "$extension/Info.plist")" = YES

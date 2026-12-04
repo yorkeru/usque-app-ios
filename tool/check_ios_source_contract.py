@@ -174,6 +174,14 @@ def main() -> int:
         "iOS VPN capability may open only through the explicit device-test gate while retaining secure identity onboarding",
     )
     require(
+        'Bundle.main.object(forInfoDictionaryKey: "USQUEDeviceTestBuild") as? String == "YES"' in control
+        and "builtInPlugInsURL" in control
+        and 'appendingPathComponent("PacketTunnel.appex", isDirectory: true)' in control
+        and 'extensionInfo["CFBundleIdentifier"] as? String == extensionBundleIdentifier' in control
+        and 'extensionInfo["USQUEDeviceTestBuild"] as? String == "YES"' in control,
+        "Runner must verify its own and the matching embedded Packet Tunnel test markers before activation",
+    )
+    require(
         "runtimeActivationAllowed else" in engine
         and 'Set(args.keys) == Set(["profile_id"])' in engine
         and "runtimeConfiguration(profile: profile)" in engine
@@ -625,12 +633,21 @@ def main() -> int:
         and "flutter build ios --release --no-codesign --no-pub" in workflow,
         "iOS CI must use debug mode for simulator builds and release mode for device builds",
     )
+    device_test_ipa_condition = (
+        "if: ${{ (github.event_name == 'workflow_dispatch' && inputs.build_test_ipa) "
+        "|| (github.event_name == 'push' && startsWith(github.ref, "
+        "'refs/heads/release/ios-device-test-')) }}"
+    )
     require(
         "build_test_ipa:" in workflow
-        and "startsWith(github.ref, 'refs/heads/release/ios-device-test-')" in workflow
-        and "USQUEDeviceTestBuild YES" in workflow
+        and workflow.count(device_test_ipa_condition) == 2
+        and 'Set :CFBundleDisplayName "Usque TEST"' in workflow
+        and 'Payload/Runner.app/PlugIns/PacketTunnel.appex/Info.plist' in workflow
+        and 'app.get("USQUEDeviceTestBuild") != "YES"' in workflow
+        and 'extension.get("USQUEDeviceTestBuild") != "YES"' in workflow
+        and 'if any("/_CodeSignature/" in name for name in names):' in workflow
         and "usque-ios-device-test-unsigned-ipa" in workflow,
-        "only an explicit workflow dispatch or dedicated device-test branch may package the marked unsigned IPA",
+        "the explicit device-test workflow must mark, validate, package and upload an unsigned IPA with its embedded extension",
     )
     require(
         "app.snapshot.warning" in home_phone

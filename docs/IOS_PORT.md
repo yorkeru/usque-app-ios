@@ -14,7 +14,7 @@
 - 新注册的 Consumer WARP identity 先经 Rust C ABI 校验，再写入只允许本机使用的共享 Keychain；profile 中递归移除密码、token、secret、identity 等敏感字段。Rust 运行期请求更新身份时，Packet Tunnel 会校验 callback、session、profile 和旧身份值后才更新 Keychain 并返回 ACK。
 - Runner 与 Packet Tunnel 均配置 App Group 和共享 Keychain entitlement。启动请求限于当前实现的数值 Custom endpoint、双栈 tunnel settings、VPN frontend 和不带 chain 的配置。
 - Rust iOS profile adapter 会校验字段集合、端点模式、DNS、路由及 frontend 设置，并生成带 `policy_digest` 的嵌套 session configuration；Runner 只向原生 Engine 传 profile ID，不再把扁平 profile 直接当作 Rust runtime 配置。
-- Runner 在创建 Start envelope 前从共享 Keychain 读取 identity，并通过 Rust FFI 校验；Packet Tunnel 边界再次调用同一 validator。Provider 提交 envelope 后会覆写自己的临时 `Data` 副本；Rust 解析后的 identity 使用 `Zeroizing<String>`。但 `JSONSerialization` 会把 envelope 中的 identity 解码为 Swift `String`，其内存无法保证安全擦除，Network Extension 传入的原始 options 缓冲也不受 Provider 所有，仍是凭据生命周期限制。尚未在 Apple 编译器或设备上验证 Swift/FFI ABI。
+- Runner 在创建 Start envelope 前从共享 Keychain 读取 identity，并通过 Rust FFI 校验；Packet Tunnel 边界再次调用同一 validator。Provider 会在提交后尝试覆写临时 `Data` 值，但 Swift `Data` 的 copy-on-write 语义意味着这不能保证共享的底层凭据存储已清零；Network Extension 传入的原始 options 缓冲也不受 Provider 所有。Rust 解析后的 identity 使用 `Zeroizing<String>`，但 `JSONSerialization` 创建的 Swift `String` 内存同样无法保证安全擦除；这些都是凭据生命周期限制。尚未在 Apple 编译器或设备上验证 Swift/FFI ABI。
 - Runner 使用 iOS 14.0+ `includeAllNetworks` 全隧道配置；Packet Tunnel 安装双栈默认路由但不添加 endpoint IP 排除路由。Apple 文档说明全隧道会自动排除直接与 VPN server 通信的外层流量；Rust socket 及网络切换仍需真机验证。
 - Engine 对 `connect`、`retry`、`disconnect` 使用单一生命周期队列，避免异步 status/prepare/start/stop 重叠；停止未确认时不会继续切换 profile。此队列和主线程回调规则已有源码合约断言，但尚不能代替 iOS 运行时测试。
 - Packet Tunnel 将 IPv4/IPv6 默认路由与 DNS 设置、packetFlow 桥接、阻塞开关和 Rust runtime 生命周期相连；停止时先提交 Rust Stop，再等待 packetFlow 屏障，最后销毁 runtime。
