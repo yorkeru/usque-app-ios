@@ -246,7 +246,7 @@ Ordinary builds remain fail-closed; only the explicitly marked device-test IPA
 can attempt a tunnel. Signed-device traffic/leak validation has not run, so this
 is not a usable VPN client. See the [iOS build and signing notes](docs/IOS_PORT.md).
 
-**iOS device-test IPA (not a usable VPN):** [Download the unsigned test IPA](https://github.com/yorkeru/usque-app-ios/releases/download/ios-self-sign-test-2026-12-04/usque-ios-device-test-2026-12-04.ipa), built from commit `6d2df9c`. The Home Screen name is **Usque TEST**. You must re-sign it with matching Runner and Packet Tunnel provisioning profiles that permit the Packet Tunnel entitlement. The test marker permits connection attempts for planned device checks only; IPv4/IPv6 traffic, DNS/leaks, stop, network changes and sleep/wake remain unverified. Do not rely on it to protect everyday traffic.
+**iOS device-test IPA (not a usable VPN):** [Download the unsigned test IPA](https://github.com/yorkeru/usque-app-ios/releases/download/ios-self-sign-test-2026-12-04/usque-ios-device-test-2026-12-04.ipa). The Home Screen name is **Usque TEST**. You must re-sign it with matching Runner and Packet Tunnel provisioning profiles that permit the Packet Tunnel entitlement. The test marker permits connection attempts for planned device checks only; IPv4/IPv6 traffic, DNS/leaks, stop, network changes and sleep/wake remain unverified. Do not rely on it to protect everyday traffic.
 
 ### macOS in v0.3.5
 

@@ -252,10 +252,12 @@ jobs:
           /usr/libexec/PlistBuddy -c 'Set :USQUEDeviceTestBuild YES' "$extension/Info.plist"
           test "$(/usr/libexec/PlistBuddy -c 'Print :USQUEDeviceTestBuild' "$app/Info.plist")" = YES
           test "$(/usr/libexec/PlistBuddy -c 'Print :USQUEDeviceTestBuild' "$extension/Info.plist")" = YES
-          if find "$app" -name _CodeSignature -print -quit | grep -q .; then
-            echo "The device-test IPA must remain unsigned for the tester to sign it." >&2
-            exit 1
-          fi
+          for bundle in "$app" "$extension"; do
+            if [[ -d "$bundle/_CodeSignature" ]] || /usr/bin/codesign -dv --verbose=2 "$bundle" >/dev/null 2>&1; then
+              echo "Top-level device-test bundle must remain unsigned: $bundle" >&2
+              exit 1
+            fi
+          done
 
           package_root="$RUNNER_TEMP/usque-ios-device-test-package"
           ipa="$RUNNER_TEMP/usque-ios-device-test.ipa"
@@ -289,8 +291,12 @@ jobs:
                   raise SystemExit("Unexpected Packet Tunnel bundle identifier")
               if extension.get("NSExtension", {}).get("NSExtensionPointIdentifier") != "com.apple.networkextension.packet-tunnel":
                   raise SystemExit("Unexpected Network Extension point")
-              if any("/_CodeSignature/" in name for name in names):
-                  raise SystemExit("Unsigned device-test IPA unexpectedly contains a code signature")
+              signature_roots = (
+                  "Payload/Runner.app/_CodeSignature/",
+                  "Payload/Runner.app/PlugIns/PacketTunnel.appex/_CodeSignature/",
+              )
+              if any(name.startswith(root) for name in names for root in signature_roots):
+                  raise SystemExit("Unsigned device-test IPA unexpectedly signs Runner or Packet Tunnel")
           print("Verified explicit test-only markers and embedded Packet Tunnel in unsigned IPA")
           PY
 

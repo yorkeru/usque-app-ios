@@ -240,7 +240,7 @@ VPN、SOCKS5 和 HTTP 默认开启，系统代理默认关闭。它们共用一�
 但不提供完整的 Cloudflare One™ Client 功能。
 当前不提供 iOS 应用商店分发或公开命令行工具。iOS 源码已接入 Flutter Engine/Event 通道、受限的 Consumer WARP identity onboarding、共享 Keychain broker、Rust Packet Tunnel runtime 与 packetFlow 桥。普通构建仍 fail-closed；只有带明确测试标记的设备验收 IPA 才能尝试启动隧道。签名真机流量与泄漏尚未验收，因此这不是可用 VPN 客户端；详见 [iOS 工程与云端构建说明](docs/IOS_PORT.md)。
 
-**iOS 真机验收 IPA（不是可用 VPN）：**[下载无签名测试 IPA](https://github.com/yorkeru/usque-app-ios/releases/download/ios-self-sign-test-2026-12-04/usque-ios-device-test-2026-12-04.ipa)，由提交 `6d2df9c` 构建。主屏幕名称为 **Usque TEST**。需要使用匹配的 Runner 和 Packet Tunnel provisioning profile 自行重签，且 profile 必须允许 Packet Tunnel entitlement。测试标记只允许为计划中的真机检查尝试连接；IPv4/IPv6 流量、DNS/泄漏、停止、切网与睡眠恢复仍未验证。请勿依赖它保护日常流量。
+**iOS 真机验收 IPA（不是可用 VPN）：**[下载无签名测试 IPA](https://github.com/yorkeru/usque-app-ios/releases/download/ios-self-sign-test-2026-12-04/usque-ios-device-test-2026-12-04.ipa)。主屏幕名称为 **Usque TEST**。需要使用匹配的 Runner 和 Packet Tunnel provisioning profile 自行重签，且 profile 必须允许 Packet Tunnel entitlement。测试标记只允许为计划中的真机检查尝试连接；IPv4/IPv6 流量、DNS/泄漏、停止、切网与睡眠恢复仍未验证。请勿依赖它保护日常流量。
 
 ### v0.3.5 的 macOS 支持
 

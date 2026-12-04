@@ -645,9 +645,12 @@ def main() -> int:
         and 'Payload/Runner.app/PlugIns/PacketTunnel.appex/Info.plist' in workflow
         and 'app.get("USQUEDeviceTestBuild") != "YES"' in workflow
         and 'extension.get("USQUEDeviceTestBuild") != "YES"' in workflow
-        and 'if any("/_CodeSignature/" in name for name in names):' in workflow
+        and 'for bundle in "$app" "$extension"; do' in workflow
+        and '/usr/bin/codesign -dv --verbose=2 "$bundle"' in workflow
+        and 'Payload/Runner.app/_CodeSignature/' in workflow
+        and 'Payload/Runner.app/PlugIns/PacketTunnel.appex/_CodeSignature/' in workflow
         and "usque-ios-device-test-unsigned-ipa" in workflow,
-        "the explicit device-test workflow must mark, validate, package and upload an unsigned IPA with its embedded extension",
+        "the explicit device-test workflow must mark, package and upload an unsigned app/extension bundle while allowing nested framework signatures",
     )
     require(
         "app.snapshot.warning" in home_phone
