@@ -44,11 +44,13 @@ enum IOSOnboardingDiagnosticsReport {
         "version": "\(os.majorVersion).\(os.minorVersion).\(os.patchVersion)",
       ],
       "onboarding": onboarding,
+      "keychain": UsqueSharedKeychainGroup.diagnostics(),
       "privacy": [
         "automatic_upload": false,
         "included_fields": [
           "schema_version", "generated_at_utc", "app_version", "app_build", "ios_version",
           "onboarding_phase", "onboarding_step", "failure_category", "onboarding_complete",
+          "keychain_status_codes", "keychain_group_shape", "bundle_id_unchanged",
         ],
         "excluded_fields": [
           "account_names_or_ids", "credentials_and_keys", "zero_trust_links", "profile_settings",
@@ -951,6 +953,7 @@ final class IOSEngineControlPlane: NSObject, FlutterPlugin, FlutterStreamHandler
         return usque_macos_validate_warp_identity(bytes.baseAddress, identity.count) == 0
       }
       let storeStatus = isValid ? self.saveIdentity(identity, profileID: profileID) : errSecParam
+      UsqueSharedKeychainGroup.recordStore(storeStatus)
       identity.resetBytes(in: 0..<identity.count)
       guard storeStatus == errSecSuccess else {
         let code = storeStatus == errSecMissingEntitlement ? "IDENTITY_KEYCHAIN_UNAVAILABLE" : "IDENTITY_STORAGE_FAILED"
@@ -1031,6 +1034,29 @@ enum UsqueSharedKeychainGroup {
   private static let probeService = "io.github.georgexie2333.usque.keychain-prefix"
   private static let lock = NSLock()
   private static var cached: String?
+  /// Privacy-safe facts about the last resolution, for exported diagnostics only.
+  static var lastProbeStatus: OSStatus?
+  static var lastDefaultGroupShape = "unknown"
+  static var lastStoreStatus: OSStatus?
+
+  static func diagnostics() -> [String: Any] {
+    _ = resolve()
+    lock.lock()
+    defer { lock.unlock() }
+    return [
+      "probe_status": lastProbeStatus.map { Int($0) as Any } ?? NSNull(),
+      "default_group_shape": lastDefaultGroupShape,
+      "store_status": lastStoreStatus.map { Int($0) as Any } ?? NSNull(),
+      "bundle_id_unchanged": Bundle.main.bundleIdentifier == "io.github.georgexie2333.usque",
+      "shared_group_resolved": cached != nil,
+    ]
+  }
+
+  static func recordStore(_ status: OSStatus) {
+    lock.lock()
+    lastStoreStatus = status
+    lock.unlock()
+  }
 
   static func resolve() -> String? {
     lock.lock()
@@ -1064,6 +1090,12 @@ enum UsqueSharedKeychainGroup {
       item = nil
       status = SecItemAdd(add as CFDictionary, &item)
     }
+    lastProbeStatus = status
+    if status == errSecSuccess, let attributes = item as? [String: Any],
+      let group = attributes[kSecAttrAccessGroup as String] as? String
+    {
+      lastDefaultGroupShape = describe(group)
+    }
     guard status == errSecSuccess,
       let attributes = item as? [String: Any],
       let group = attributes[kSecAttrAccessGroup as String] as? String,
@@ -1074,5 +1106,21 @@ enum UsqueSharedKeychainGroup {
       prefix.unicodeScalars.allSatisfy({ ("A"..."Z").contains($0) || ("0"..."9").contains($0) })
     else { return nil }
     return prefix
+  }
+
+  private static func describe(_ group: String) -> String {
+    guard let dot = group.firstIndex(of: ".") else { return "no_prefix" }
+    let prefix = group[..<dot]
+    let rest = String(group[group.index(after: dot)...])
+    let prefixShape = prefix.count == 10 ? "team_prefix" : "nonstandard_prefix_\(prefix.count)"
+    let restShape: String
+    switch rest {
+    case suffix: restShape = "shared_group"
+    case "io.github.georgexie2333.usque": restShape = "app_bundle_id"
+    case "*": restShape = "wildcard"
+    default:
+      restShape = rest == Bundle.main.bundleIdentifier ? "signed_bundle_id" : "other_group"
+    }
+    return prefixShape + "+" + restShape
   }
 }
