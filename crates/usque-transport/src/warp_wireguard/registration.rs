@@ -89,10 +89,13 @@ async fn direct_request(options: InternalRequest<'_>) -> Result<Vec<u8>, Interna
     {
         return Err(InternalHttpError::Protocol);
     }
-    let tcp = timeout(Duration::from_secs(10), tokio::net::TcpStream::connect((HOST, 443)))
-        .await
-        .map_err(|_| InternalHttpError::Timeout)?
-        .map_err(|_| InternalHttpError::Connect)?;
+    let tcp = timeout(
+        Duration::from_secs(10),
+        tokio::net::TcpStream::connect((HOST, 443)),
+    )
+    .await
+    .map_err(|_| InternalHttpError::Timeout)?
+    .map_err(|_| InternalHttpError::Connect)?;
     let tls = connect(tcp).await?;
     let (mut sender, connection) =
         hyper::client::conn::http1::handshake(hyper_util::rt::TokioIo::new(tls))

@@ -226,8 +226,9 @@ pub unsafe extern "C" fn usque_macos_generate_warp_wireguard_config(out: *mut Bu
         return -4;
     };
     let cancel = tokio_util::sync::CancellationToken::new();
-    let secrets =
-        runtime.block_on(usque_transport::warp_wireguard::generate_standalone_config(&cancel));
+    let secrets = runtime.block_on(usque_transport::warp_wireguard::generate_standalone_config(
+        &cancel,
+    ));
     let Ok(secrets) = secrets else {
         return -5;
     };
