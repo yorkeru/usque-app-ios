@@ -17,6 +17,7 @@ import '../widgets/common.dart';
 import '../widgets/controller_selector.dart';
 import '../widgets/diagnostics/diagnostic_export_panel.dart';
 import '../widgets/external_link.dart';
+import '../widgets/ios_wireguard_export_button.dart';
 import '../widgets/linux_service_section.dart';
 import '../widgets/macos_service_section.dart';
 import '../widgets/setup_handoff.dart';
@@ -456,6 +457,17 @@ class _OnboardingScreenState extends State<OnboardingScreen>
                         danger: true,
                         onDismiss: widget.controller.clearError,
                       ),
+                      if (_step == _stepCount - 1 &&
+                          defaultTargetPlatform ==
+                              TargetPlatform.iOS) ...<Widget>[
+                        const SizedBox(height: 10),
+                        Align(
+                          alignment: AlignmentDirectional.centerEnd,
+                          child: IosWireguardExportButton(
+                            chinese: strings.languageCode == 'zh',
+                          ),
+                        ),
+                      ],
                       if (_step == _stepCount - 1) ...<Widget>[
                         const SizedBox(height: 10),
                         Align(

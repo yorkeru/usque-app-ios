@@ -206,6 +206,40 @@ pub unsafe extern "C" fn usque_macos_register_ios_consumer_identity(
     unsafe { output(out, secret.as_bytes().to_vec()) }
 }
 
+/// Enroll a fresh WARP WireGuard device over the host network and return a
+/// wg-quick configuration for import into another WireGuard client. This is
+/// independent of the stored identity and the Network Extension.
+///
+/// # Safety
+/// `out` must point to a writable buffer descriptor. The caller must zero and
+/// free the output with `usque_macos_buffer_free`.
+#[cfg(feature = "wireguard")]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn usque_macos_generate_warp_wireguard_config(out: *mut Buffer) -> i32 {
+    if out.is_null() {
+        return -1;
+    }
+    let Ok(runtime) = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+    else {
+        return -4;
+    };
+    let cancel = tokio_util::sync::CancellationToken::new();
+    let secrets =
+        runtime.block_on(usque_transport::warp_wireguard::generate_standalone_config(&cancel));
+    let Ok(secrets) = secrets else {
+        return -5;
+    };
+    let configuration = Zeroizing::new(secrets.configuration.clone());
+    if configuration.is_empty() || configuration.len() > 16 * 1024 {
+        return -5;
+    }
+    // SAFETY: `out` is non-null and supplied by the native caller under this
+    // function's ABI.
+    unsafe { output(out, configuration.as_bytes().to_vec()) }
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct IosRegistrationRequest {

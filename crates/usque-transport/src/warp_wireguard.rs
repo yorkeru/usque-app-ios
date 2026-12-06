@@ -19,6 +19,16 @@ use std::{
 use tokio_util::sync::CancellationToken;
 use usque_core::{DataPlaneMode, Profile, WarpIdentity, chain_exit::*, warp_wireguard::*};
 
+/// Generates a standalone WireGuard configuration by enrolling a new WARP
+/// device directly over the host network. Used only for exporting a
+/// configuration to another WireGuard client; it never touches stored
+/// profiles or the account identity.
+pub async fn generate_standalone_config(
+    cancel: &CancellationToken,
+) -> Result<ImportSecrets, ImportError> {
+    registration::register_direct(cancel).await
+}
+
 pub struct Context {
     pub profile: Profile,
     pub existing: Option<InternalNetwork>,

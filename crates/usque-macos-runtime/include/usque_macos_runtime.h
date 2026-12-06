@@ -15,6 +15,9 @@ uint32_t usque_macos_protocol_version(void);
 /* Returns a portable Consumer identity in out; caller must persist it securely
    and release the buffer with usque_macos_buffer_free. Zero Trust is excluded. */
 int32_t usque_macos_register_ios_consumer_identity(const uint8_t *, size_t, UsqueMacosBuffer *);
+/* Enrolls a new WARP WireGuard device over the host network and returns a
+   wg-quick configuration in out; caller zeroes and frees it with buffer_free. */
+int32_t usque_macos_generate_warp_wireguard_config(UsqueMacosBuffer *);
 /* Returns zero only if the bounded portable identity parses successfully. */
 int32_t usque_macos_validate_warp_identity(const uint8_t *, size_t);
 /* Strictly maps the flat Flutter iOS profile to Rust SessionConfiguration JSON.

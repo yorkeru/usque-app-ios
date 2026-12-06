@@ -77,6 +77,7 @@ final class IOSEngineControlPlane: NSObject, FlutterPlugin, FlutterStreamHandler
   private var eventTimer: Timer?
   private var pendingDiagnosticsResult: FlutterResult?
   private var pendingDiagnosticsTemporaryURL: URL?
+  private var wireguardExportInFlight = false
   private let lifecycleStateQueue = DispatchQueue(
     label: "io.github.georgexie2333.usque.engine.lifecycle"
   )
@@ -131,6 +132,8 @@ final class IOSEngineControlPlane: NSObject, FlutterPlugin, FlutterStreamHandler
       initialIdentityState(call.arguments, result: result)
     case "exportDiagnostics":
       exportDiagnostics(call.arguments, result: result)
+    case "exportWarpWireguardConfig":
+      exportWarpWireguardConfig(result: result)
     case "provisionIdentity":
       var args = call.arguments as? [String: Any] ?? [:]
       args["operation_id"] = UUID().uuidString.lowercased()
@@ -232,6 +235,70 @@ final class IOSEngineControlPlane: NSObject, FlutterPlugin, FlutterStreamHandler
       picker.delegate = self
       picker.shouldShowFileExtensions = true
       presenter.present(picker, animated: true)
+    }
+  }
+
+  /// Generates a fresh WARP WireGuard configuration and hands it to the share
+  /// sheet as a .conf file, so it can be imported into the WireGuard app.
+  /// This works without the Network Extension entitlement (free signing).
+  private func exportWarpWireguardConfig(result: @escaping FlutterResult) {
+    guard !wireguardExportInFlight else {
+      result(FlutterError(code: "WIREGUARD_EXPORT_IN_PROGRESS", message: "A WireGuard configuration is already being generated.", details: nil))
+      return
+    }
+    wireguardExportInFlight = true
+    DispatchQueue.global(qos: .userInitiated).async {
+      var output = UsqueMacosBuffer(data: nil, len: 0)
+      let status = usque_macos_generate_warp_wireguard_config(&output)
+      defer { usque_macos_buffer_free(output) }
+      guard status == 0, let pointer = output.data, output.len > 0, output.len <= 16 * 1024 else {
+        DispatchQueue.main.async {
+          self.wireguardExportInFlight = false
+          result(FlutterError(code: "WIREGUARD_GENERATION_FAILED", message: "The WireGuard configuration could not be generated. Check the network connection and try again.", details: nil))
+        }
+        return
+      }
+      var configuration = Data(bytes: pointer, count: output.len)
+      memset(pointer, 0, output.len)
+      let directory = FileManager.default.temporaryDirectory
+        .appendingPathComponent("wireguard-\(UUID().uuidString)", isDirectory: true)
+      let url = directory.appendingPathComponent("usque-warp.conf")
+      do {
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try configuration.write(to: url, options: [.atomic, .completeFileProtection])
+      } catch {
+        configuration.resetBytes(in: 0..<configuration.count)
+        try? FileManager.default.removeItem(at: directory)
+        DispatchQueue.main.async {
+          self.wireguardExportInFlight = false
+          result(FlutterError(code: "WIREGUARD_EXPORT_FAILED", message: "The WireGuard configuration could not be written.", details: nil))
+        }
+        return
+      }
+      configuration.resetBytes(in: 0..<configuration.count)
+      DispatchQueue.main.async {
+        guard let presenter = self.topmostViewController() else {
+          try? FileManager.default.removeItem(at: directory)
+          self.wireguardExportInFlight = false
+          result(FlutterError(code: "WIREGUARD_EXPORT_UNAVAILABLE", message: "The share sheet is unavailable.", details: nil))
+          return
+        }
+        let sheet = UIActivityViewController(activityItems: [url], applicationActivities: nil)
+        var finished = false
+        sheet.completionWithItemsHandler = { _, completed, _, _ in
+          guard !finished else { return }
+          finished = true
+          try? FileManager.default.removeItem(at: directory)
+          self.wireguardExportInFlight = false
+          result(completed ? "shared" : nil)
+        }
+        if let popover = sheet.popoverPresentationController {
+          popover.sourceView = presenter.view
+          popover.sourceRect = CGRect(x: presenter.view.bounds.midX, y: presenter.view.bounds.midY, width: 0, height: 0)
+          popover.permittedArrowDirections = []
+        }
+        presenter.present(sheet, animated: true)
+      }
     }
   }
 
