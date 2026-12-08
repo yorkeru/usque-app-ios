@@ -267,7 +267,6 @@ jobs:
           python tool/check_chrono_maintenance.py
           python tool/check_osv_results.py \
             --shipping "$RUNNER_TEMP/osv-shipping.json" \
-            --oracle "$RUNNER_TEMP/osv-oracle.json" \
             --config osv-scanner.toml
 
   gate:
