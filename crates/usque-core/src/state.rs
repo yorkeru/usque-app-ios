@@ -1,4 +1,4 @@
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
@@ -103,7 +103,7 @@ pub struct ConnectionSnapshot {
     #[serde(default)]
     pub session_congestion_control: Option<crate::CongestionControlAlgorithm>,
     pub phase: ConnectionPhase,
-    pub changed_at: DateTime<Utc>,
+    pub changed_at: Timestamp,
     pub transport: Option<Transport>,
     pub address_family: Option<AddressFamily>,
     #[serde(default)]
@@ -133,7 +133,7 @@ impl Default for ConnectionSnapshot {
             data_plane: None,
             l4: None,
             session_congestion_control: None,
-            changed_at: Utc::now(),
+            changed_at: Timestamp::now(),
             transport: None,
             address_family: None,
             endpoint_source: None,
@@ -234,7 +234,7 @@ impl StateMachine {
             });
         }
         self.snapshot.phase = phase;
-        self.snapshot.changed_at = Utc::now();
+        self.snapshot.changed_at = Timestamp::now();
         if phase != ConnectionPhase::Error {
             self.snapshot.error = None;
             self.snapshot.failure = None;
@@ -290,7 +290,7 @@ impl StateMachine {
 
     pub fn mark_error(&mut self, error: ConnectionError) -> &ConnectionSnapshot {
         self.snapshot.phase = ConnectionPhase::Error;
-        self.snapshot.changed_at = Utc::now();
+        self.snapshot.changed_at = Timestamp::now();
         self.snapshot.error = Some(error);
         self.snapshot.failure = None;
         &self.snapshot
@@ -302,7 +302,7 @@ impl StateMachine {
         legacy_message: impl Into<String>,
     ) -> &ConnectionSnapshot {
         self.snapshot.phase = ConnectionPhase::Error;
-        self.snapshot.changed_at = Utc::now();
+        self.snapshot.changed_at = Timestamp::now();
         self.snapshot.error = Some(ConnectionError {
             code: failure.code.legacy_error_code(),
             message: legacy_message.into(),

@@ -58,12 +58,13 @@ pub(super) fn timestamp(value: &str) -> Result<i64, DirectoryError> {
     if value.len() != 24 {
         return Err(DirectoryError::InvalidDirectory);
     }
-    let time = chrono::DateTime::parse_from_rfc3339(value)
+    let time = value
+        .parse::<jiff::Timestamp>()
         .map_err(|_| DirectoryError::InvalidDirectory)?;
-    if time.to_rfc3339_opts(chrono::SecondsFormat::Millis, true) != value {
+    if crate::rfc3339_millis(time) != value {
         return Err(DirectoryError::InvalidDirectory);
     }
-    Ok(time.timestamp_millis())
+    Ok(time.as_millisecond())
 }
 pub(super) fn valid_commit(value: &str) -> bool {
     value.len() == 40
