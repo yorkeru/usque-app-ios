@@ -264,8 +264,8 @@ describe earlier commits or uncommitted source; their passing deterministic
 checks do not transfer to a new signed package. Any supplemental release
 evidence must bind the exact staged package manifest and commit. The current
 version contract and checks are described in the
-[preparation](RELEASE.md#preparing-v035); the
-[v0.3.4 readiness review](RELEASE_V0.3.4_READINESS.md) remains historical. Optional
+preparation; the
+v0.3.4 readiness review remains historical. Optional
 protected-runner results do not gate publication, and cannot substitute for
 required CI, compile-only, signing, package or provenance checks.
 

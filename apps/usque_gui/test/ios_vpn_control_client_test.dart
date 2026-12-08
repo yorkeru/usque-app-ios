@@ -123,21 +123,21 @@ void main() {
           'readiness_reason': null,
           'provider_snapshot': {
             'phase': 'connected',
-          'production_capable': true,
-          'protection_active': true,
-          'network_settings_installed': true,
-          'blocked': false,
-          'packet_bridge_metrics': {
-            'invalid_packet_drops': 0,
-            'outbound_backpressure_drops': 3,
-            'inbound_write_failures': 0,
-            'flow_to_rust_queued_packets': 17,
-            'flow_to_rust_queued_bytes': 2048,
-            'rust_to_flow_written_packets': 16,
-            'rust_to_flow_written_bytes': 1900,
+            'production_capable': true,
+            'protection_active': true,
+            'network_settings_installed': true,
+            'blocked': false,
+            'packet_bridge_metrics': {
+              'invalid_packet_drops': 0,
+              'outbound_backpressure_drops': 3,
+              'inbound_write_failures': 0,
+              'flow_to_rust_queued_packets': 17,
+              'flow_to_rust_queued_bytes': 2048,
+              'rust_to_flow_written_packets': 16,
+              'rust_to_flow_written_bytes': 1900,
+            },
           },
-        },
-      };
+        };
       });
 
       final status = await IOSVPNControlClient().status();

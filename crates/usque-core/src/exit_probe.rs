@@ -19,7 +19,7 @@ pub struct ExitInfo {
     pub ipv6: Option<IpAddr>,
     pub ipv4_location: Option<GeoLocation>,
     pub ipv6_location: Option<GeoLocation>,
-    pub checked_at: chrono::DateTime<chrono::Utc>,
+    pub checked_at: jiff::Timestamp,
 }
 
 impl ExitInfo {
@@ -59,7 +59,7 @@ where
         ipv6,
         ipv4_location,
         ipv6_location,
-        checked_at: chrono::Utc::now(),
+        checked_at: jiff::Timestamp::now(),
     })
 }
 

@@ -45,6 +45,104 @@ pub(super) async fn register(
 ) -> Result<ImportSecrets, ImportError> {
     register_with(network, cancel).await
 }
+
+/// Direct enrollment over the host network for a standalone configuration
+/// export (iOS builds without the Network Extension entitlement). Only the
+/// fixed Cloudflare registration host is reachable through this path.
+pub(super) async fn register_direct(
+    cancel: &CancellationToken,
+) -> Result<ImportSecrets, ImportError> {
+    register_with(&DirectRegistration, cancel).await
+}
+
+struct DirectRegistration;
+#[async_trait::async_trait]
+impl RegistrationHttp for DirectRegistration {
+    async fn request(
+        &self,
+        request: InternalRequest<'_>,
+        cancel: &CancellationToken,
+    ) -> Result<Vec<u8>, InternalHttpError> {
+        tokio::select! {
+            biased;
+            _ = cancel.cancelled() => Err(InternalHttpError::Cancelled),
+            result = direct_request(request) => result,
+        }
+    }
+}
+
+async fn direct_request(options: InternalRequest<'_>) -> Result<Vec<u8>, InternalHttpError> {
+    use super::registration_tls::{HOST, connect};
+    use http_body_util::{BodyExt, Full};
+    let InternalRequest {
+        url,
+        method,
+        headers,
+        body,
+        limit,
+        ipv6: _,
+    } = options;
+    let uri: http::Uri = url.parse().map_err(|_| InternalHttpError::Protocol)?;
+    if uri.scheme_str() != Some("https")
+        || uri.host() != Some(HOST)
+        || uri.port_u16().is_some_and(|port| port != 443)
+    {
+        return Err(InternalHttpError::Protocol);
+    }
+    let tcp = timeout(
+        Duration::from_secs(10),
+        tokio::net::TcpStream::connect((HOST, 443)),
+    )
+    .await
+    .map_err(|_| InternalHttpError::Timeout)?
+    .map_err(|_| InternalHttpError::Connect)?;
+    let tls = connect(tcp).await?;
+    let (mut sender, connection) =
+        hyper::client::conn::http1::handshake(hyper_util::rt::TokioIo::new(tls))
+            .await
+            .map_err(|_| InternalHttpError::Protocol)?;
+    let _driver = tokio_util::task::AbortOnDropHandle::new(tokio::spawn(async move {
+        let _ = connection.await;
+    }));
+    let mut request = http::Request::builder()
+        .method(method)
+        .uri(uri.path_and_query().map_or("/", |value| value.as_str()))
+        .header(http::header::HOST, HOST)
+        .header(http::header::ACCEPT_ENCODING, "identity")
+        .header(http::header::CONNECTION, "close");
+    for (name, value) in headers {
+        request = request.header(name, value);
+    }
+    let request = request
+        .body(Full::new(body))
+        .map_err(|_| InternalHttpError::Protocol)?;
+    let mut response = sender
+        .send_request(request)
+        .await
+        .map_err(|_| InternalHttpError::Protocol)?;
+    let status = response.status().as_u16();
+    if !(200..300).contains(&status) {
+        return Err(InternalHttpError::HttpStatus(status));
+    }
+    if response
+        .headers()
+        .get(http::header::CONTENT_ENCODING)
+        .is_some_and(|value| value != "identity")
+    {
+        return Err(InternalHttpError::Encoding);
+    }
+    let mut bytes = Zeroizing::new(Vec::new());
+    while let Some(frame) = response.body_mut().frame().await {
+        let frame = frame.map_err(|_| InternalHttpError::Protocol)?;
+        if let Some(data) = frame.data_ref() {
+            if data.len() > limit.saturating_sub(bytes.len()) {
+                return Err(InternalHttpError::SizeLimit);
+            }
+            bytes.extend_from_slice(data);
+        }
+    }
+    Ok(bytes.to_vec())
+}
 async fn api(
     network: &dyn RegistrationHttp,
     request: InternalRequest<'_>,

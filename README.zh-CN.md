@@ -1,91 +1,102 @@
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/branding/usque-readme-banner-dark.png">
-    <img src="assets/branding/usque-readme-banner.png" alt="Usque — 兼容 Cloudflare WARP 服务的非官方客户端" width="100%">
-  </picture>
-</p>
+# usque-ios
 
 <p align="center">
-  <a href="README.md">English</a> · 简体中文 · <a href="README.zh-Hant.md">繁體中文</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a> · <a href="README.ru.md">Русский</a> · <a href="README.fa.md">فارسی</a>
+  <a href="README.md">English</a>
+  ·
+  简体中文
 </p>
 
-<p align="center">
-  兼容 Cloudflare® WARP® 服务的独立桌面与移动客户端。<br>
-  使用 Flutter 和 Rust MASQUE 引擎构建。
-</p>
+**usque-ios** 是 [Usque](https://github.com/GeorgeXie2333/usque-app) 的 iOS
+移植版。Usque 是兼容 Cloudflare® WARP® 服务的非官方客户端；usque-ios 保留上游
+Usque 的 Flutter 界面与 Rust MASQUE 引擎，并新增 iOS Runner、Packet Tunnel
+Network Extension 以及 Rust runtime 的 iOS C ABI。
 
-<p align="center">
-  <a href="https://github.com/GeorgeXie2333/usque-app/releases/latest"><img alt="最新正式版" src="https://img.shields.io/github/v/release/GeorgeXie2333/usque-app?style=for-the-badge&label=Latest%20release&color=C2500C"></a>
-  <a href="LICENSE.md"><img alt="MIT 许可证" src="https://img.shields.io/badge/license-MIT-C2500C.svg"></a>
-</p>
+> [!WARNING]
+> **usque-ios 目前还不是可用的 VPN。** 尚未完成 iPhone 真机验收，只有自签的
+> 真机验收测试版才能尝试建立隧道。请勿依赖它保护日常流量。
 
-<p align="center"><sub>Usque 与 Cloudflare, Inc. 无隶属、赞助或背书关系。</sub></p>
+<sub>基于上游 Usque 的独立项目，与 Cloudflare, Inc. 无关联、未获其赞助或认可。
+本仓库只包含 iOS 移植；其他平台由上游维护。</sub>
 
-## Usque 是什么？
+## 当前状态
 
-Usque 通过 MASQUE 连接个人版 WARP 账号，优先使用 HTTP/3，必要时回退到 HTTP/2。根据平台不同，你可以通过 VPN／虚拟网卡转发设备流量，或使用本地 SOCKS5、HTTP 代理。项目还提供分流与拦截规则、加密 DNS 选项、可选链式代理出口、已保存的连接配置，以及本地网络诊断。
+- **已在 CI 构建并检查：** Flutter 分析与测试，Rust 格式、lint 与测试，无签名
+  iOS 模拟器与真机构建，Packet Tunnel 扩展嵌入，主 App 与扩展版本字段一致，
+  以及无签名真机验收 IPA。
+- **尚未在 iPhone 真机验证：** 实际 IPv4/IPv6 流量、DNS 与隧道泄漏、停止与
+  重连、切换网络、睡眠唤醒。
+- **iOS 配置目前支持：** Consumer WARP 注册、数值自定义 endpoint、双栈全隧道
+  （`includeAllNetworks`）、CONNECT-IP、VPN 前端与普通 WARP DNS。Zero Trust、
+  链式代理、自动 endpoint 等上游功能会直接报错，不会被静默降级。
 
-Usque 是独立的非官方项目，不是 Cloudflare One™ Client，也不是 Cloudflare 官方应用。
+## 下载真机验收 IPA
 
-## 支持的平台
+**iOS 真机验收 IPA（不是可用 VPN，尚未完成真机验收）：**[下载无签名 r4 测试 IPA](https://github.com/yorkeru/usque-app-ios/releases/download/ios-self-sign-test-2026-12-05-r4/usque-ios-device-test-2026-12-05-r4.ipa)。SHA-256：`6bf851bd04ef186333c202fb71a6766bee7c87b1f5afb1c5dfecb913b8136a26`。主屏幕名称为 **usque-ios TEST**。r4 取代 r3：修复重签后的 r3 在引导时报 `secure_storage_failed` 的问题，改为在运行时根据签名 Team ID 确定共享 Keychain 组；请勿安装更早的测试版。
 
-| 平台 | 最低版本 | 安装包／状态 |
-| --- | --- | --- |
-| Windows | Windows 10 2004（Build 19041）；x64 需支持 x86-64-v2 | x64-v2 或 ARM64 安装程序 |
-| macOS | macOS 13 | Apple Silicon 与 Intel 安装包；支持本地代理，正式版未启用系统级 VPN／虚拟网卡 |
-| Linux | Ubuntu 22.04+、Debian 12+ 或受支持的 Fedora，使用 systemd | AppImage、deb 或 rpm；见 [Linux 桌面指南](docs/LINUX_DESKTOP.md) |
-| Android／Android TV | Android 8.0（API 26） | 按设备架构选择 APK，或使用通用 APK |
-| iOS | 暂无正式版 | 仅有实验性源码移植；下方测试 IPA **不是可用 VPN** |
+r4（提交 `55b54b8`）已解包核验 Runner 与 Packet Tunnel 版本相同（`0.3.5`、build `32`，与 r3 build 号相同），Bundle ID 未改动（[iOS 构建记录](https://github.com/yorkeru/usque-app-ios/actions/runs/47399067009)）。它未签名，需在不修改 Bundle ID 的前提下，用同一团队、允许 Packet Tunnel entitlement、App Group 与共享 Keychain 组的 Runner 和 Packet Tunnel profile 重签。它仅用于计划中的真机验收；IPv4/IPv6 流量、DNS/泄漏、停止/重连、切网与睡眠恢复仍未验证，请勿依赖它保护日常流量。
 
-安装包选择、安装、升级、核验及故障排查请见[安装指南](docs/INSTALLATION.md)。正式版请从 [Usque GitHub Releases](https://github.com/GeorgeXie2333/usque-app/releases) 下载，并先阅读对应发布说明、核验安装包。
+<sub>基于上游 Usque 的独立项目，与 Cloudflare, Inc. 无关联、未获其赞助或认可。
+本仓库只包含 iOS 移植；其他平台由上游维护。</sub>
 
-## iOS 测试包——不是可用 VPN
+## 当前状态
 
-目前没有正式 iOS 客户端或 App Store 版本。这里提供的未签名 arm64 iPhoneOS 测试 IPA，仅供自行签名和设备验收：
+- **已在 CI 构建并检查：** Flutter 分析与测试，Rust 格式、lint 与测试，无签名
+  iOS 模拟器与真机构建，Packet Tunnel 扩展嵌入，主 App 与扩展版本字段一致，
+  以及无签名真机验收 IPA。
+- **尚未在 iPhone 真机验证：** 实际 IPv4/IPv6 流量、DNS 与隧道泄漏、停止与
+  重连、切换网络、睡眠唤醒。
+- **iOS 配置目前支持：** Consumer WARP 注册、数值自定义 endpoint、双栈全隧道
+  （`includeAllNetworks`）、CONNECT-IP、VPN 前端与普通 WARP DNS。Zero Trust、
+  链式代理、自动 endpoint 等上游功能会直接报错，不会被静默降级。
 
-- [下载 r2 测试 IPA](https://github.com/yorkeru/usque-app-ios/releases/download/ios-self-sign-test-2026-12-04-r2/usque-ios-device-test-2026-12-04-r2.ipa)
-- 发布说明：[iOS 自签测试 r2](https://github.com/yorkeru/usque-app-ios/releases/tag/ios-self-sign-test-2026-12-04-r2)
-- SHA-256：`42e4d29c3ddd00f8dae7003186443fcb784bb684fdc86bfe1f96100630bcdf67`
-- IPA 未签名。安装前必须为主 App 和 Packet Tunnel 扩展分别配置匹配的 provisioning profile，且允许 Packet Tunnel entitlement。
-- 旧版 `ios-self-sign-test-2026-12-04`（r1）已被取代，**请勿安装**。
+## 下载真机验收 IPA
 
-r2 尚未在签名 iPhone 上完成 IPv4／IPv6 流量、DNS 与泄漏、停止隧道、网络切换及睡眠／唤醒验收。构建检查或 packetFlow 桥接计数都不能证明 VPN 流量已端到端正常工作。请勿依赖该测试包保护日常流量，也不要将其称为可用 VPN。详见 [iOS 移植状态与验收清单](docs/IOS_PORT.md)及[iOS 云端构建与签名指南](docs/IOS_CLOUD_BUILD_ZH.md)。
+**iOS 真机验收 IPA（不是可用 VPN，尚未完成真机验收）：**[下载无签名 r3 测试 IPA](https://github.com/yorkeru/usque-app-ios/releases/download/ios-self-sign-test-2026-12-05-r3/usque-ios-device-test-2026-12-05-r3.ipa)。SHA-256：`2ad0bc670eeacca5932f39f41f90709bc3fc99220dda859d3bad9f6f33083c97`。主屏幕名称为 **usque-ios TEST**。r3 取代 r2：修复了 Packet Tunnel 扩展的版本设置以及窄屏标题/引导页溢出；请勿安装更早的测试版。
 
-## 快速开始
+r3（提交 `81dd985`）已解包核验 Runner 与 Packet Tunnel 版本相同（`0.3.5`、build `32`），测试标记、扩展 ID/类型、arm64 二进制均正确，且主 App 与扩展顶层未签名（[iOS 构建记录](https://github.com/yorkeru/usque-app-ios/actions/runs/47375486521)）。仍需使用匹配的 Runner 和 Packet Tunnel provisioning profile 自行重签，profile 必须允许 Packet Tunnel entitlement。它仅用于计划中的真机验收；IPv4/IPv6 流量、DNS/泄漏、停止/重连、切网与睡眠恢复仍未验证，请勿依赖它保护日常流量。
 
-1. 从[正式版下载页](https://github.com/GeorgeXie2333/usque-app/releases)选择适合的平台安装包，并按照[安装指南](docs/INSTALLATION.md#verify-before-installing)核验校验值与签名者。
-2. 安装并打开 Usque，完成首次设置，然后注册或选择个人版 WARP 账号。
-3. 在 **代理** 页面开启所需的流量出口（VPN／虚拟网卡、SOCKS5 或 HTTP），再从 **首页** 连接。
+所有测试版见 [GitHub Releases](https://github.com/yorkeru/usque-app-ios/releases)。
+签名前请核对 SHA-256。
 
-各平台可用的流量出口和设置步骤不同。启用系统流量转发前，请先阅读对应平台的安装说明。
+## 自签名
 
-## 主要功能
+为兼容现有签名，Bundle ID 沿用上游：
 
-- 使用 Rust MASQUE 引擎连接 WARP，支持 HTTP/3 并在需要时回退到 HTTP/2。
-- 在受支持的平台上提供 VPN／虚拟网卡及本地 SOCKS5、HTTP 代理出口。
-- 支持 DIRECT、REJECT、PROXY 分流规则、可选 Ads 广告拦截及可配置 DNS。
-- 可选经受支持的 VPN 或代理协议使用链式出口。
-- 提供已保存的连接配置、本地诊断、Windows 托盘控制和 Android 快捷设置入口。
-- 不做使用统计；诊断在本地生成并脱敏。漏洞报告方式见[安全策略](SECURITY.md)。
-
-不同平台的功能并不完全相同，部分集成仍属实验性。当前限制请查看[文档索引](docs/README.md)和对应版本的发布说明。
-
-## 文档
-
-| 主题 | 指南 |
+| Bundle | 标识 |
 | --- | --- |
-| 安装、核验、升级或卸载 | [安装指南](docs/INSTALLATION.md) |
-| 浏览全部使用指南与技术参考 | [文档索引](docs/README.md) |
-| Linux 安装包与桌面配置 | [Linux 桌面指南](docs/LINUX_DESKTOP.md) |
-| 分流、DNS 与链式代理 | [文档索引中的使用指南](docs/README.md#use-usque--使用指南) |
-| iOS 源码移植、构建与真机验收 | [iOS 移植指南](docs/IOS_PORT.md) |
-| 安全构建与参与贡献 | [贡献指南](CONTRIBUTING.md) |
-| 私密报告安全漏洞 | [安全策略](SECURITY.md) |
+| App | `io.github.georgexie2333.usque` |
+| Packet Tunnel 扩展 | `io.github.georgexie2333.usque.PacketTunnel` |
 
-## 源码与许可证
+两个 App ID 都需要 Network Extension 的 **Packet Tunnel Provider** 能力、App
+Group `group.io.github.georgexie2333.usque` 与共享 Keychain group
+`$(AppIdentifierPrefix)io.github.georgexie2333.usque.shared`，且 provisioning
+profile 来自同一 Apple 开发者团队。免费个人团队未必能获得 Network Extension
+entitlement。
 
-本仓库包含 Usque 应用。协议行为参考[上游 usque 项目](https://github.com/Diniboy1123/usque)，其源码快照保存在 `oracle/go`，用于互操作测试。第一方源码采用 [MIT 许可证](LICENSE.md)；第三方组件保留各自的许可证与声明。
+## 从源码构建
 
----
+需要 macOS 与 Xcode、Flutter 3.44.7（revision
+`84fc5cbb223bc12f83d65b647ff8a56caf779ffd`）和 Rust 1.97.1。
 
-<sub>Cloudflare、WARP 和 Cloudflare One 是 Cloudflare, Inc. 的商标和／或注册商标。使用个人版 WARP 服务仍须遵守 Cloudflare 的适用条款与隐私政策。</sub>
+```bash
+bash tool/build_ios_rust.sh
+cd apps/usque_gui
+flutter pub get --enforce-lockfile
+flutter test --no-pub --exclude-tags golden
+flutter build ios --release --no-codesign --no-pub
+```
+
+签名与 GitHub Actions 工作流详见 [iOS 移植与 CI](docs/IOS_PORT.md) 和
+[iOS 云端构建与 IPA 导出](docs/IOS_CLOUD_BUILD_ZH.md)。
+
+## 隐私与安全
+
+- WARP 身份由 Rust 校验，只保存在仅限本机的共享 Keychain；profile 不含任何密钥。
+- 普通构建 fail-closed：除非明确标记为真机验收版，Engine 与扩展都拒绝启动隧道。
+- 安全问题请按 [SECURITY.md](SECURITY.md) 报告。
+
+## 上游与许可
+
+usque-ios 基于上游 [Usque](https://github.com/GeorgeXie2333/usque-app) 及其贡献者，
+以 [MIT 许可证](LICENSE.md) 发布。第三方组件保留各自许可证。Cloudflare 与 WARP
+是 Cloudflare, Inc. 的商标。

@@ -271,10 +271,7 @@ fn session() -> SessionSecrets {
 }
 
 fn login_info() -> Value {
-    let fixture: Value = serde_json::from_str(include_str!(
-        "../../../../tool/proton_poc/testdata/srp_v4.json"
-    ))
-    .unwrap();
+    let fixture: Value = serde_json::from_str(include_str!("testdata/srp_v4.json")).unwrap();
     json!({"Code":1000,"Version":4,"Salt":fixture["salt"],"Modulus":fixture["signed_modulus"],"ServerEphemeral":fixture["server_ephemeral"],"SRPSession":"synthetic-private-srp-session"})
 }
 

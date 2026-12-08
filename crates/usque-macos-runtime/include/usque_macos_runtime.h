@@ -15,6 +15,9 @@ uint32_t usque_macos_protocol_version(void);
 /* Returns a portable Consumer identity in out; caller must persist it securely
    and release the buffer with usque_macos_buffer_free. Zero Trust is excluded. */
 int32_t usque_macos_register_ios_consumer_identity(const uint8_t *, size_t, UsqueMacosBuffer *);
+/* Enrolls a new WARP WireGuard device over the host network and returns a
+   wg-quick configuration in out; caller zeroes and frees it with buffer_free. */
+int32_t usque_macos_generate_warp_wireguard_config(UsqueMacosBuffer *);
 /* Returns zero only if the bounded portable identity parses successfully. */
 int32_t usque_macos_validate_warp_identity(const uint8_t *, size_t);
 /* Strictly maps the flat Flutter iOS profile to Rust SessionConfiguration JSON.
@@ -24,7 +27,7 @@ UsqueMacosRuntime *usque_macos_runtime_create(UsqueMacosPlatformCallback, void *
 UsqueMacosRuntime *usque_macos_runtime_create_with_broker(UsqueMacosPlatformCallback, UsqueMacosCredentialCallback, void *);
 int32_t usque_macos_runtime_command(UsqueMacosRuntime *, const uint8_t *, size_t, UsqueMacosBuffer *);
 int32_t usque_macos_runtime_snapshot(UsqueMacosRuntime *, UsqueMacosBuffer *);
-/* 0 queued, -2 backpressure, -3 not connected. */
+/* 0 queued, -1 invalid argument/IP packet, -2 backpressure, -3 not connected. */
 int32_t usque_macos_runtime_send_packet(UsqueMacosRuntime *, const uint8_t *, size_t);
 /* Same result codes; session JSON binds a packet to its exact active generation. */
 int32_t usque_macos_runtime_send_session_packet(UsqueMacosRuntime *, const uint8_t *, size_t, const uint8_t *, size_t);

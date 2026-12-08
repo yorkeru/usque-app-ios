@@ -2,7 +2,7 @@
 
 These images are used by the download table in
 [the release-note template](../../../.github/RELEASE_NOTES_TEMPLATE.md).
-Download buttons share one 168×40 size; see [Release process](../../RELEASE.md).
+Download buttons share one 168×40 size; see Release process.
 
 The platform icons come from [Devicon](https://github.com/devicons/devicon),
 resized for display: `android.svg` (`icons/android/android-original.svg`),

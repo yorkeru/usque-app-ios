@@ -379,7 +379,9 @@ class DesktopEngineClient
           try {
             sink.add(_codec.decodeEvent(value));
           } on Object catch (error) {
-            debugPrint('Usque: ignored invalid engine event frame ($error).');
+            debugPrint(
+              'usque-ios: ignored invalid engine event frame ($error).',
+            );
           }
         },
       ),
@@ -815,7 +817,10 @@ class DesktopEngineClient
   }
 
   @override
-  Future<String?> exportDiagnostics({String? diagnosticSessionId}) async {
+  Future<String?> exportDiagnostics({
+    String? diagnosticSessionId,
+    Map<String, Object?>? supportContext,
+  }) async {
     final destination = await _transport.selectDiagnosticsDestination();
     if (destination == null || destination.isEmpty) {
       return null;
@@ -868,7 +873,7 @@ class DesktopEngineClient
         'Windows did not provide the current user application-data directory.',
       );
     }
-    return '$localAppData${Platform.pathSeparator}Usque'
+    return '$localAppData${Platform.pathSeparator}usque-ios'
         '${Platform.pathSeparator}updates';
   }
 
@@ -1116,7 +1121,7 @@ class DesktopEngineClient
     if (_transport.isDisposed) {
       throw const EngineException(
         'ENGINE_CLOSED',
-        'The Usque Engine client has already closed.',
+        'The usque-ios Engine client has already closed.',
       );
     }
     await _transport.ensureStarted();
@@ -1124,7 +1129,7 @@ class DesktopEngineClient
     if (_transport.isDisposed) {
       throw const EngineException(
         'ENGINE_CLOSED',
-        'The Usque Engine client has already closed.',
+        'The usque-ios Engine client has already closed.',
       );
     }
     final requestId = _transport.allocateRequestId();
@@ -1149,7 +1154,7 @@ class DesktopEngineClient
         // connection, so timeouts are never replayed.
         throw const EngineException(
           'ENGINE_REQUEST_TIMEOUT',
-          'The Usque Engine did not finish the operation before its safety deadline.',
+          'The usque-ios Engine did not finish the operation before its safety deadline.',
         );
       } on Object catch (error) {
         if (error is EngineException &&
@@ -1188,7 +1193,7 @@ class DesktopEngineClient
     }
     throw EngineException(
       'ENGINE_IPC_UNAVAILABLE',
-      'Could not connect to the local Usque Engine: $lastError',
+      'Could not connect to the local usque-ios Engine: $lastError',
     );
   }
 

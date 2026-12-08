@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' show lerpDouble;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
@@ -14,7 +15,9 @@ import '../models/onboarding_models.dart';
 import '../state/app_controller.dart';
 import '../widgets/common.dart';
 import '../widgets/controller_selector.dart';
+import '../widgets/diagnostics/diagnostic_export_panel.dart';
 import '../widgets/external_link.dart';
+import '../widgets/ios_wireguard_export_button.dart';
 import '../widgets/linux_service_section.dart';
 import '../widgets/macos_service_section.dart';
 import '../widgets/setup_handoff.dart';
@@ -377,13 +380,17 @@ class _OnboardingScreenState extends State<OnboardingScreen>
       ),
     );
     // The wide brand pane carries the attribution beside the non-affiliation
-    // notice. Narrow steps end with it rather than reserving footer space.
+    // notice. Narrow pinned steps keep it above the fixed actions.
     final Widget? attribution = wide
         ? null
         : _TrademarkAttribution(strings: strings);
     final footer = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
+        if (layout.pinned && attribution != null) ...<Widget>[
+          attribution,
+          const SizedBox(height: UsqueSpace.m),
+        ],
         // Acceptance stays beside the action it unlocks, so a short screen
         // or large text can never scroll it out of reach.
         _OnboardingAnimatedSize(
@@ -441,11 +448,77 @@ class _OnboardingScreenState extends State<OnboardingScreen>
             spacing: 0,
             child: widget.controller.lastError == null
                 ? null
-                : WarningBanner(
-                    title: strings.get('setup_failed'),
-                    message: widget.controller.lastError!,
-                    danger: true,
-                    onDismiss: widget.controller.clearError,
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: <Widget>[
+                      WarningBanner(
+                        title: strings.get('setup_failed'),
+                        message: widget.controller.lastError!,
+                        danger: true,
+                        onDismiss: widget.controller.clearError,
+                      ),
+                      if (_step == _stepCount - 1 &&
+                          defaultTargetPlatform ==
+                              TargetPlatform.iOS) ...<Widget>[
+                        const SizedBox(height: 10),
+                        Align(
+                          alignment: AlignmentDirectional.centerEnd,
+                          child: IosWireguardExportButton(
+                            chinese: strings.languageCode == 'zh',
+                          ),
+                        ),
+                      ],
+                      if (_step == _stepCount - 1) ...<Widget>[
+                        const SizedBox(height: 10),
+                        Align(
+                          alignment: AlignmentDirectional.centerEnd,
+                          child: AnimatedBuilder(
+                            animation: widget.controller.diagnostics,
+                            builder: (context, _) {
+                              final exporting =
+                                  widget.controller.diagnostics.exporting;
+                              return OutlinedButton.icon(
+                                key: const ValueKey(
+                                  'onboarding-export-diagnostics',
+                                ),
+                                onPressed:
+                                    exporting ||
+                                        widget.controller.busy ||
+                                        widget
+                                            .controller
+                                            .onboardingOperationPending
+                                    ? null
+                                    : () {
+                                        final supportContext =
+                                            defaultTargetPlatform ==
+                                                TargetPlatform.iOS
+                                            ? widget
+                                                  .controller
+                                                  .onboardingDiagnosticContext
+                                            : null;
+                                        unawaited(
+                                          exportDiagnosticsWithConsent(
+                                            context,
+                                            widget.controller,
+                                            supportContext: supportContext,
+                                          ),
+                                        );
+                                      },
+                                icon: exporting
+                                    ? const SizedBox.square(
+                                        dimension: 17,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                        ),
+                                      )
+                                    : const Icon(LucideIcons.fileArchive),
+                                label: Text(strings.get('export_diagnostics')),
+                              );
+                            },
+                          ),
+                        ),
+                      ],
+                    ],
                   ),
           ),
           if (!layout.pinned) ...<Widget>[const SizedBox(height: 28), footer],
@@ -458,13 +531,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
     return _PinnedFooterLayout(
       padding: padding,
       body: column(content),
-      note: attribution == null
-          ? null
-          : _ExitFade(
-              animation: _exit,
-              interval: SetupHandoffTiming.form,
-              child: column(attribution),
-            ),
+      note: null,
       footer: _ExitFade(
         animation: _exit,
         interval: SetupHandoffTiming.form,
@@ -929,7 +996,7 @@ class _BrandPane extends StatelessWidget {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: <Widget>[
                               Text(
-                                'Usque',
+                                'usque-ios',
                                 style: theme.textTheme.displayMedium?.copyWith(
                                   color: theme.colorScheme.onSurface,
                                 ),

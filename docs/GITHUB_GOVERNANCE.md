@@ -36,7 +36,7 @@ The owner can bypass the ruleset. Bypass must not be used to publish a release t
 
 ## Release tags and environments
 
-Details are in [RELEASE.md](RELEASE.md):
+Details are in RELEASE.md:
 
 - only the release maintainer creates the current release tag;
 - `release-signing` and `release-publish` need approval;
@@ -48,7 +48,7 @@ restrictions, required environment reviewers and deployment branch/tag rules.
 An `environment:` entry in YAML selects an environment; it does not prove that
 GitHub approval protection is enabled. Keep those protections when changing
 the accepted release tag. The executable contract targets `v0.3.5` with Android base build number `31`;
-see the [preparation](RELEASE.md#preparing-v035). A document update does not change the
+see the preparation. A document update does not change the
 accepted tag or server-side protections.
 
 For stable releases, the tag workflow requires current `main` and its exact-SHA

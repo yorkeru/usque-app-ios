@@ -157,9 +157,7 @@ class IOSVPNControlStatus {
             rawMetrics.keys.toSet().difference(metricNames).isNotEmpty ||
             rawMetrics.keys.any((key) => key is! String) ||
             rawMetrics.values.any((value) => value is! int || value < 0)) {
-          throw const FormatException(
-            'iOS packet bridge metrics are invalid.',
-          );
+          throw const FormatException('iOS packet bridge metrics are invalid.');
         }
         packetBridgeMetrics = {
           for (final entry in rawMetrics.entries)

@@ -23,7 +23,7 @@ pub const SERVICE_FILES: [&str; 5] = [
     "usr/share/polkit-1/actions/io.github.georgexie2333.usque.policy",
 ];
 
-const RELEASE_KEY: &str = include_str!("../../../packaging/linux/release-public-key.hex");
+const RELEASE_KEY: &str = include_str!("linux_release_public_key.hex");
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]

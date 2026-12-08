@@ -31,6 +31,30 @@ class _AdsRulesWork {
 /// A one-shot navigation request, consumed by the shell's leave protection.
 enum ProfilesDestination { root, accounts }
 
+/// Maps an engine error code to the privacy-safe onboarding diagnostics category.
+@visibleForTesting
+String onboardingFailureCategoryForCode(String? code) => switch (code) {
+  'IDENTITY_REQUEST_INVALID' ||
+  'INVALID_REQUEST' ||
+  'CONFIGURATION_INVALID' => 'invalid_request',
+  'IDENTITY_REGISTRATION_FAILED' ||
+  'REGISTRATION_FAILED' => 'registration_failed',
+  'IDENTITY_STORAGE_FAILED' => 'secure_storage_failed',
+  'IDENTITY_KEYCHAIN_UNAVAILABLE' => 'keychain_group_unavailable',
+  'LOCAL_PREFERENCES_FAILED' => 'local_persistence_failed',
+  'IOS_UNSUPPORTED' ||
+  'INITIAL_IDENTITY_UNSUPPORTED' ||
+  'ENGINE_UNAVAILABLE' ||
+  'FEATURE_REMOVED' => 'unsupported_operation',
+  'INITIAL_IDENTITY_REPAIR_REQUIRED' ||
+  'INITIAL_IDENTITY_CLEANUP_REQUIRED' => 'setup_recovery_required',
+  'INITIAL_IDENTITY_INTERRUPTED' => 'interrupted',
+  'ENGINE_REQUEST_TIMEOUT' ||
+  'ENGINE_IPC_TIMEOUT' ||
+  'ENGINE_IPC_CLOSED' => 'engine_or_timeout',
+  _ => 'other',
+};
+
 class AppController extends ChangeNotifier {
   final settingsNavigationRequests = ValueNotifier<int>(0);
 
@@ -466,6 +490,7 @@ class AppController extends ChangeNotifier {
   int onboardingStep = 0;
   OnboardingPhase onboardingPhase = OnboardingPhase.idle;
   InitialIdentityState? initialIdentityState;
+  String? _onboardingFailureCategory;
   OnboardingPermissionState? onboardingPermissions;
   bool onboardingPermissionsBusy = false;
   String? _onboardingProfileId;
@@ -482,6 +507,12 @@ class AppController extends ChangeNotifier {
       _onboardingSubmitting ||
       onboardingPhase == OnboardingPhase.submitting ||
       onboardingPhase == OnboardingPhase.reconciling;
+  Map<String, Object?> get onboardingDiagnosticContext => <String, Object?>{
+    'onboarding_complete': onboardingComplete,
+    'onboarding_step': onboardingStep,
+    'onboarding_phase': onboardingPhase.name,
+    'failure_category': _onboardingFailureCategory ?? 'unknown',
+  };
   bool _busy = false;
   bool get busy =>
       _busy ||
@@ -568,7 +599,7 @@ class AppController extends ChangeNotifier {
         } on Object {
           throw const EngineException(
             'MACOS_SERVICE_RELAUNCH_FAILED',
-            'The service is installed. Reopen Usque.',
+            'The service is installed. Reopen usque-ios.',
           );
         }
       } else {
@@ -1261,142 +1292,151 @@ class AppController extends ChangeNotifier {
     final generation = _dataGeneration;
     final engine = _engine;
     if (engine is! InitialIdentityClient) {
+      _onboardingFailureCategory = 'unsupported_operation';
       onboardingPhase = OnboardingPhase.unavailable;
       lastError = strings.get('onboarding_unavailable');
       _notifyListeners();
       return false;
     }
+    _onboardingFailureCategory = null;
     _onboardingSubmitting = true;
     final submissionToken = Object();
     _onboardingSubmissionToken = submissionToken;
     try {
-      return await _run(() async {
-            if (_disposed || generation != _dataGeneration || _clearing) return;
-            if (!await _checkInitialIdentityForUserAction()) return;
+      final completedOperation = await _run(() async {
+        if (_disposed || generation != _dataGeneration || _clearing) return;
+        if (!await _checkInitialIdentityForUserAction()) return;
+        if (initialIdentityState?.phase == InitialIdentityPhase.pending) {
+          return;
+        }
+        if ((onboardingPhase == OnboardingPhase.interrupted ||
+                onboardingPhase == OnboardingPhase.failed) &&
+            initialIdentityState?.operationId.isNotEmpty == true) {
+          final previous = initialIdentityState!;
+          final profile = profiles.firstWhere(
+            (profile) => profile.id == previous.profileId,
+          );
+          final resumed = await (engine as InitialIdentityClient)
+              .initializeIdentity(
+                profile,
+                operationId: previous.operationId,
+                method: IdentityProvisioningMethod.register,
+                resumeOnly: true,
+              );
+          if (_disposed || generation != _dataGeneration || _clearing) {
+            return;
+          }
+          _acceptInitialIdentityState(resumed, profile.id);
+          if (resumed.phase == InitialIdentityPhase.failed &&
+              const {
+                'INITIAL_IDENTITY_REPAIR_REQUIRED',
+                'INITIAL_IDENTITY_CLEANUP_REQUIRED',
+              }.contains(resumed.errorCode)) {
+            return;
+          }
+        }
+        if (onboardingPhase != OnboardingPhase.ready) {
+          if (onboardingPhase == OnboardingPhase.reconciling ||
+              onboardingPhase == OnboardingPhase.unavailable) {
+            return;
+          }
+          final profileId = _onboardingProfileId ?? activeProfileId;
+          final profile = profiles.firstWhere(
+            (profile) => profile.id == profileId,
+          );
+          final savedProfile = await _writeOnboardingPreference(
+            (preferences) =>
+                preferences.setString('onboarding_profile_id', profileId),
+          );
+          if (_disposed || generation != _dataGeneration || _clearing) {
+            return;
+          }
+          if (!savedProfile) {
+            throw const EngineException(
+              'LOCAL_PREFERENCES_FAILED',
+              'Setup could not be saved.',
+            );
+          }
+          _onboardingProfileId = profileId;
+          _onboardingOperationId = _newUuidV4();
+          onboardingPhase = OnboardingPhase.submitting;
+          _notifyListeners();
+          try {
+            final state = await (engine as InitialIdentityClient)
+                .initializeIdentity(
+                  profile,
+                  operationId: _onboardingOperationId!,
+                  method: method,
+                  licenseKey: licenseKey,
+                  teamName: teamName,
+                  callbackUri: callbackUri,
+                );
+            if (_disposed || generation != _dataGeneration || _clearing) {
+              return;
+            }
+            _acceptInitialIdentityState(state, profileId);
+          } on Object catch (error) {
+            if (_disposed || generation != _dataGeneration || _clearing) {
+              return;
+            }
+            _onboardingFailureCategory = onboardingFailureCategoryForCode(
+              error is EngineException ? error.code : null,
+            );
+            // A failed IPC response cannot establish that a mutating request failed.
+            onboardingPhase = OnboardingPhase.reconciling;
+            if (!await refreshInitialIdentityState()) {
+              _scheduleOnboardingPoll();
+              return;
+            }
             if (initialIdentityState?.phase == InitialIdentityPhase.pending) {
               return;
             }
-            if ((onboardingPhase == OnboardingPhase.interrupted ||
-                    onboardingPhase == OnboardingPhase.failed) &&
-                initialIdentityState?.operationId.isNotEmpty == true) {
-              final previous = initialIdentityState!;
-              final profile = profiles.firstWhere(
-                (profile) => profile.id == previous.profileId,
+            if (onboardingPhase != OnboardingPhase.ready) rethrow;
+          }
+          if (onboardingPhase != OnboardingPhase.ready) return;
+        }
+        if (initialIdentityState?.reused == true &&
+            initialIdentityState!.operationId.isNotEmpty) {
+          final profileId = initialIdentityState!.profileId;
+          final profile = profiles.firstWhere(
+            (profile) => profile.id == profileId,
+          );
+          final confirmed = await (engine as InitialIdentityClient)
+              .initializeIdentity(
+                profile,
+                operationId: initialIdentityState!.operationId,
+                method: IdentityProvisioningMethod.register,
+                resumeOnly: true,
               );
-              final resumed = await (engine as InitialIdentityClient)
-                  .initializeIdentity(
-                    profile,
-                    operationId: previous.operationId,
-                    method: IdentityProvisioningMethod.register,
-                    resumeOnly: true,
-                  );
-              if (_disposed || generation != _dataGeneration || _clearing) {
-                return;
-              }
-              _acceptInitialIdentityState(resumed, profile.id);
-              if (resumed.phase == InitialIdentityPhase.failed &&
-                  const {
-                    'INITIAL_IDENTITY_REPAIR_REQUIRED',
-                    'INITIAL_IDENTITY_CLEANUP_REQUIRED',
-                  }.contains(resumed.errorCode)) {
-                return;
-              }
-            }
-            if (onboardingPhase != OnboardingPhase.ready) {
-              if (onboardingPhase == OnboardingPhase.reconciling ||
-                  onboardingPhase == OnboardingPhase.unavailable) {
-                return;
-              }
-              final profileId = _onboardingProfileId ?? activeProfileId;
-              final profile = profiles.firstWhere(
-                (profile) => profile.id == profileId,
-              );
-              final savedProfile = await _writeOnboardingPreference(
-                (preferences) =>
-                    preferences.setString('onboarding_profile_id', profileId),
-              );
-              if (_disposed || generation != _dataGeneration || _clearing) {
-                return;
-              }
-              if (!savedProfile) {
-                throw const EngineException(
-                  'LOCAL_PREFERENCES_FAILED',
-                  'Setup could not be saved.',
-                );
-              }
-              _onboardingProfileId = profileId;
-              _onboardingOperationId = _newUuidV4();
-              onboardingPhase = OnboardingPhase.submitting;
-              _notifyListeners();
-              try {
-                final state = await (engine as InitialIdentityClient)
-                    .initializeIdentity(
-                      profile,
-                      operationId: _onboardingOperationId!,
-                      method: method,
-                      licenseKey: licenseKey,
-                      teamName: teamName,
-                      callbackUri: callbackUri,
-                    );
-                if (_disposed || generation != _dataGeneration || _clearing) {
-                  return;
-                }
-                _acceptInitialIdentityState(state, profileId);
-              } on Object {
-                if (_disposed || generation != _dataGeneration || _clearing) {
-                  return;
-                }
-                // A failed IPC response cannot establish that a mutating request failed.
-                onboardingPhase = OnboardingPhase.reconciling;
-                if (!await refreshInitialIdentityState()) {
-                  _scheduleOnboardingPoll();
-                  return;
-                }
-                if (initialIdentityState?.phase ==
-                    InitialIdentityPhase.pending) {
-                  return;
-                }
-                if (onboardingPhase != OnboardingPhase.ready) rethrow;
-              }
-              if (onboardingPhase != OnboardingPhase.ready) return;
-            }
-            if (initialIdentityState?.reused == true &&
-                initialIdentityState!.operationId.isNotEmpty) {
-              final profileId = initialIdentityState!.profileId;
-              final profile = profiles.firstWhere(
-                (profile) => profile.id == profileId,
-              );
-              final confirmed = await (engine as InitialIdentityClient)
-                  .initializeIdentity(
-                    profile,
-                    operationId: initialIdentityState!.operationId,
-                    method: IdentityProvisioningMethod.register,
-                    resumeOnly: true,
-                  );
-              if (_disposed || generation != _dataGeneration || _clearing) {
-                return;
-              }
-              _acceptInitialIdentityState(confirmed, profileId);
-              if (onboardingPhase != OnboardingPhase.ready) return;
-            }
-            await _refreshProfileCatalog();
-            if (_disposed || generation != _dataGeneration || _clearing) return;
-            final saved = await _writeOnboardingPreference(
-              (preferences) =>
-                  onboardingCompletionWriter?.call() ??
-                  preferences.setBool('onboarding_complete', true),
-            );
-            if (_disposed || generation != _dataGeneration || _clearing) return;
-            if (!saved) {
-              throw const EngineException(
-                'LOCAL_PREFERENCES_FAILED',
-                'Setup could not be saved.',
-              );
-            }
-            onboardingComplete = true;
-            _onboardingPollTimer?.cancel();
-          }, affectsConnection: false) &&
-          onboardingComplete;
+          if (_disposed || generation != _dataGeneration || _clearing) {
+            return;
+          }
+          _acceptInitialIdentityState(confirmed, profileId);
+          if (onboardingPhase != OnboardingPhase.ready) return;
+        }
+        await _refreshProfileCatalog();
+        if (_disposed || generation != _dataGeneration || _clearing) return;
+        final saved = await _writeOnboardingPreference(
+          (preferences) =>
+              onboardingCompletionWriter?.call() ??
+              preferences.setBool('onboarding_complete', true),
+        );
+        if (_disposed || generation != _dataGeneration || _clearing) return;
+        if (!saved) {
+          throw const EngineException(
+            'LOCAL_PREFERENCES_FAILED',
+            'Setup could not be saved.',
+          );
+        }
+        onboardingComplete = true;
+        _onboardingPollTimer?.cancel();
+      }, affectsConnection: false);
+      if (!completedOperation &&
+          lastError != null &&
+          _onboardingFailureCategory == null) {
+        _onboardingFailureCategory = 'other';
+      }
+      return completedOperation && onboardingComplete;
     } finally {
       if (generation == _dataGeneration &&
           identical(_onboardingSubmissionToken, submissionToken)) {
@@ -1603,6 +1643,9 @@ class AppController extends ChangeNotifier {
       return true;
     } on Object catch (error) {
       if (_disposed || generation != _dataGeneration || _clearing) return false;
+      _onboardingFailureCategory = onboardingFailureCategoryForCode(
+        error is EngineException ? error.code : null,
+      );
       if (error is EngineException &&
           const {
             'PROFILE_NOT_FOUND',
@@ -1693,7 +1736,12 @@ class AppController extends ChangeNotifier {
     };
     if (state.phase == InitialIdentityPhase.failed &&
         state.errorCode.isNotEmpty) {
+      _onboardingFailureCategory = onboardingFailureCategoryForCode(
+        state.errorCode,
+      );
       lastError = userFacingFailure(strings, code: state.errorCode);
+    } else if (state.phase == InitialIdentityPhase.completed) {
+      _onboardingFailureCategory = null;
     }
     if (state.phase == InitialIdentityPhase.pending) {
       _scheduleOnboardingPoll();
@@ -2257,7 +2305,7 @@ class AppController extends ChangeNotifier {
         if (disconnected.phase != ConnectionPhase.disconnected) {
           throw const EngineException(
             'UPDATE_DISCONNECT_FAILED',
-            'Usque could not disconnect safely before installing the update.',
+            'usque-ios could not disconnect safely before installing the update.',
           );
         }
         snapshot = disconnected;

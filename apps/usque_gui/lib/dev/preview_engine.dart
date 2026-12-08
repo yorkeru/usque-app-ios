@@ -414,8 +414,10 @@ class PreviewEngine
   Future<ConnectionTimeline> getConnectionTimeline() async =>
       const ConnectionTimeline();
   @override
-  Future<String?> exportDiagnostics({String? diagnosticSessionId}) async =>
-      _unavailable();
+  Future<String?> exportDiagnostics({
+    String? diagnosticSessionId,
+    Map<String, Object?>? supportContext,
+  }) async => _unavailable();
   @override
   Future<UpdateCheckResult> checkForUpdates({bool manual = true}) async =>
       const UpdateCheckResult.current();

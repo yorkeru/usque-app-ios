@@ -13,7 +13,10 @@ import 'diagnostics_controller_test.dart' show DiagnosticsEngineStub;
 class ExportFailureEngine extends DiagnosticsEngineStub {
   Object? failure;
   @override
-  Future<String?> exportDiagnostics({String? diagnosticSessionId}) async {
+  Future<String?> exportDiagnostics({
+    String? diagnosticSessionId,
+    Map<String, Object?>? supportContext,
+  }) async {
     final error = failure;
     if (error != null) throw error;
     return null;

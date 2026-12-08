@@ -3,7 +3,7 @@
 Flutter UI for Windows, macOS, Linux and Android / Android TV. The macOS app
 will ship with v0.3.5 for Apple Silicon and Intel on macOS 13 and later. It runs
 the user Engine for local HTTP and SOCKS5 proxies and provides menu bar controls.
-System-wide TUN requires the separate [Agent/utun test build](../../docs/MACOS_TUN_AGENT.md).
+System-wide TUN requires the separate Agent/utun test build.
 The UI uses native Flutter widgets. An isolated native WebView is reserved for
 the official Proton human-verification page on Android, Windows and Linux when the user completes its puzzle;
 account passwords and all other application UI stay in native widgets.
@@ -12,7 +12,7 @@ Desktop builds start the Rust sidecar and talk to it over current-user IPC. Andr
 
 Build and test commands are in [CONTRIBUTING.md](../../CONTRIBUTING.md). Feature status is in [docs/IMPLEMENTATION.md](../../docs/IMPLEMENTATION.md).
 
-The shared [desktop plugin policy](native/desktop_plugins.cmake) disables the
+The shared desktop plugin policy disables the
 optional JVM lookup introduced by Android preferences' JNI dependency on Linux
 and Windows. Desktop preferences use their platform backends and do not require
 a JVM. The generated Flutter plugin lists remain intact; Android still builds
@@ -246,7 +246,7 @@ to open the debug-only UI preview with hot reload, simulated connection states,
 sample traffic and an onboarding reset. Accounts, preferences and settings stay
 in memory; no engine process, VPN or update operation starts. This preview
 uses an independent application identity and does not access production data. See the
-[Linux development guide](../../docs/LINUX_DEVELOPMENT.md) for native editing,
+Linux development guide for native editing,
 checks, limitations and ignored local files. Windows golden validation remains
 required.
 
@@ -425,7 +425,7 @@ Linux golden 使用独立目录、固定测试字体和模拟引擎，在 amd64 
 `test/readme_assets_test.dart` renders the root README images from the same
 fixtures and fonts. It is tagged `readme-assets`, writes files only when
 `USQUE_README_ASSETS` is set, and is not a comparison. Use
-`bash tool/dev.sh readme-assets`; see [Linux development](../../docs/LINUX_DEVELOPMENT.md#readme-images--readme-图片).
+`bash tool/dev.sh readme-assets`; see Linux development.
 
 ---
 

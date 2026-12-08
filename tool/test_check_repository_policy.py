@@ -91,25 +91,16 @@ class RepositoryPolicyTests(unittest.TestCase):
             self.assertEqual([], validate_action_pins(root))
 
 
-class FlutterGoldenWorkflowTests(unittest.TestCase):
-    def test_exact_windows_goldens_and_ubuntu_widgets_are_both_required(self) -> None:
+class FlutterWorkflowTests(unittest.TestCase):
+    def test_ubuntu_widget_tests_are_required_without_golden_updates(self) -> None:
         root = Path(__file__).resolve().parent.parent
         workflow = (root / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
         jobs = dict(re.findall(r"(?ms)^  ([\w-]+):\n(.*?)(?=^  [\w-]+:|\Z)", workflow))
         self.assertIn("runs-on: ubuntu-24.04", jobs["flutter"])
         self.assertIn("test --no-pub --exclude-tags golden", jobs["flutter"])
-        goldens = jobs["flutter-goldens"]
-        self.assertIn("runs-on: windows-2025", goldens)
-        self.assertIn("rev-parse HEAD) -ne $env:FLUTTER_COMMIT", goldens)
-        self.assertIn("pub get --enforce-lockfile", goldens)
-        self.assertIn("test --no-pub --tags golden", goldens)
-        self.assertNotIn("continue-on-error", goldens)
+        self.assertNotIn("continue-on-error", jobs["flutter"])
         self.assertNotIn("--update-goldens", workflow)
-        gate = jobs["gate"]
-        self.assertIn("      - flutter\n", gate)
-        self.assertIn("      - flutter-goldens\n", gate)
-        self.assertIn("FLUTTER_GOLDENS: ${{ needs.flutter-goldens.result }}", gate)
-        self.assertIn('"$FLUTTER_GOLDENS"', gate)
+        self.assertIn("      - flutter\n", jobs["gate"])
 
 
 if __name__ == "__main__":

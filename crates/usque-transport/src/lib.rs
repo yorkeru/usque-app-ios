@@ -43,9 +43,8 @@ mod tls_fingerprint;
 pub mod warp_wireguard;
 #[cfg(feature = "wireguard")]
 mod wireguard;
-// Compile the actual Android slab producer in memory-only transport tests.
+// Android slab producer, kept as a memory-only transport test fixture.
 #[cfg(test)]
-#[path = "../../usque-android/src/tun_read_slab.rs"]
 mod android_tun_read_slab;
 mod packet_batch;
 mod packet_mux;

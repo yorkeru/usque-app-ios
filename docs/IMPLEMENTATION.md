@@ -14,13 +14,13 @@ notes for the installed version.
 
 The [documentation index](README.md) separates current contracts from historical
 records. [Reliability testing](RELIABILITY_TESTING.md) defines environments and
-evidence requirements; [Release process](RELEASE.md) defines publication.
+evidence requirements; Release process defines publication.
 
 ## v0.3.5 candidate changes since v0.3.4
 
 - macOS: Apple Silicon and Intel DMGs provide the desktop app and local proxy
   mode; production system-wide TUN remains disabled. See
-  [macOS feature coverage](MACOS_WINDOWS_PARITY.md).
+  macOS feature coverage.
 - [Network settings](NETWORK_SETTINGS.md#parallel-masque-connections): one to
   eight connections can distribute concurrent flows. Schema 28 defaults older
   configurations to one connection and cannot be read by v0.3.4.
@@ -31,21 +31,21 @@ evidence requirements; [Release process](RELEASE.md) defines publication.
 
 These changes were introduced in v0.3.4 and are not present in the published
 v0.3.3 packages. Candidate checks and publication are recorded separately;
-see [v0.3.4 preparation](RELEASE.md#preparing-v034).
+see v0.3.4 preparation.
 
 - [Profiles and scenes](SCENARIOS.md): local connection scenes save account
   binding, chain proxy, endpoints, IP policy and transport. Profiles leads with
   the selected-scene status card; account management moves to an Accounts
   subpage. Configuration schema advances from 26 to 27, which v0.3.3 and older
-  cannot read; see [upgrade compatibility](INSTALLATION.md#configuration-compatibility-when-upgrading).
+  cannot read; see upgrade compatibility.
 - [Routing](ROUTING.md): validated custom-rule revisions apply to new flows
   without reconnecting, while established paths keep their egress.
 - Windows: the application uses the pinned engine with the
-  [Flutter timer repair](FLUTTER_WINDOWS_TIMER.md); startup retries finish
+  Flutter timer repair; startup retries finish
   after device retirement.
 - Android: **Hide from recent tasks**, passive UI reads that do not start the
   VPN service, bounded DIRECT gateway diagnostics and
-  [Android TV text input](ANDROID_TV_INPUT_VALIDATION.md) that separates D-pad
+  Android TV text input that separates D-pad
   focus from editing.
 - Linux: TUN ACK handling, resolved Link paths, IPv6 route counters in network
   fingerprints and the Debian `libgles2` dependency.
@@ -58,9 +58,9 @@ see [v0.3.4 preparation](RELEASE.md#preparing-v034).
 published on 2026-10-26 (UTC) from `1d44597d`; v0.3.3-beta.1 and beta.2 were
 its prereleases. It uses configuration schema 26, Agent protocol 3,
 Windows/Linux recovery journals 6/1 and recovery export 2. See the
-[v0.3.3 readiness review](RELEASE_V0.3.3_READINESS.md).
+v0.3.3 readiness review.
 
-- [Linux desktop](LINUX_DESKTOP.md): real Engine, privileged Linux Agent,
+- Linux desktop: real Engine, privileged Linux Agent,
   nftables/DNS/proxy recovery journal, Secret Service credentials and Ed25519
   signed amd64/arm64 AppImage, deb and rpm packages.
 - [Native Proton VPN](PROTON_VPN.md) as an optional experimental chain exit.
@@ -71,7 +71,7 @@ Windows/Linux recovery journals 6/1 and recovery export 2. See the
   See [Diagnostics and observability](diagnostics-observability.md).
 - [Network settings](NETWORK_SETTINGS.md) recover unconfirmed saves and lost
   save acknowledgements through bounded durable-save receipts.
-- [Android packaging](RELEASE.md#beta-packaging-changes) uses
+- Android packaging uses
   `base build * 1000 + ABI suffix` version codes for F-Droid updates.
 
 ## Released in v0.3.2
@@ -90,11 +90,11 @@ protocol 3 and sanitized recovery export 2. New/missing fingerprint settings
 and schema-24 migration use Chrome 155; explicit choices remain, and older
 settings have no active preset.
 Older engines/Agents reject the newer schemas. Keep the newer-Agent-first
-upgrade bridge and see [upgrade compatibility](INSTALLATION.md#configuration-compatibility-when-upgrading).
+upgrade bridge and see upgrade compatibility.
 
 [v0.3.2](https://github.com/GeorgeXie2333/usque-app/releases/tag/v0.3.2) was
-published on 2026-10-17 from `02685ee3`. [Release preparation](RELEASE.md#preparing-v032)
-and the [v0.3.2 readiness review](RELEASE_V0.3.2_READINESS.md) record that preparation.
+published on 2026-10-17 from `02685ee3`. Release preparation
+and the v0.3.2 readiness review record that preparation.
 DIRECT/REJECT/PROXY, WARP encrypted DNS, chain exits and native Windows
 installation already existed; do not label them new in this release.
 Static tests do not establish real upgrades, measured performance, anonymity
@@ -224,15 +224,15 @@ the official Proton human-verification page. Desktop UI and engine remain unpriv
 - [x] Local HTTP and SOCKS5 proxies and menu bar connection controls.
 - [x] Root LaunchDaemon and administrator-authorized installation, repair and removal.
 - [x] Agent-owned utun, routes, DNS, PF protection and recovery journal in the
-  [opt-in TUN test build](MACOS_TUN_AGENT.md).
+  opt-in TUN test build.
 - [x] Keychain storage for all identity record types.
 - [ ] LocalAuthentication re-authentication for reveal/copy/export operations.
 - [x] System proxy lease with a root-owned receipt and compare-and-restore cleanup.
-- [x] Separate [development DMGs](MACOS_DEVELOPMENT_PACKAGING.md) for Apple
+- [x] Separate development DMGs for Apple
   Silicon and Intel targeting macOS 13 and later.
-- [ ] Complete the [network acceptance matrix](MACOS_TUN_AGENT.md#validation-and-release-gate)
+- [ ] Complete the network acceptance matrix
   before enabling production TUN.
-- [x] Protected tag jobs for both native DMGs, with [project self-signing](CODE_SIGNING.md#configure-and-verify-macos-release-signing), GitHub provenance and separate publication approval.
+- [x] Protected tag jobs for both native DMGs, with project self-signing, GitHub provenance and separate publication approval.
 
 ### Linux desktop
 
@@ -322,7 +322,7 @@ exact-candidate, isolation, integrity, and completeness checks; forged or
 mismatched evidence is rejected. Broader per-artifact clean-machine coverage
 and numeric Go-oracle comparison targets remain outstanding.
 
-How the current stable tag is built and published is in [RELEASE.md](RELEASE.md).
+How the current stable tag is built and published is in RELEASE.md.
 
 ---
 

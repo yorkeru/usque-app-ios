@@ -330,7 +330,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       icon: LucideIcons.info,
                       title: MaterialLocalizations.of(
                         context,
-                      ).aboutListTileTitle('Usque'),
+                      ).aboutListTileTitle('usque-ios'),
                       onTap: () =>
                           _open(context, AboutScreen(controller: controller)),
                     ),

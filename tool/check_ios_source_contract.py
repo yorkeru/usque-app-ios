@@ -121,13 +121,43 @@ def main() -> int:
     bridge = (IOS / "PacketTunnel/RustPacketFlowBridge.swift").read_text()
     profile_adapter = (ROOT / "crates/usque-macos-runtime/src/ios_profile.rs").read_text()
     runtime_ffi = (ROOT / "crates/usque-macos-runtime/src/ffi.rs").read_text()
+    runtime_controller = (ROOT / "crates/usque-macos-runtime/src/controller.rs").read_text()
+    runtime_protocol = (ROOT / "crates/usque-macos-runtime/src/protocol.rs").read_text()
+    transport_netstack = (ROOT / "crates/usque-transport/src/netstack.rs").read_text()
     runtime_header = (ROOT / "crates/usque-macos-runtime/include/usque_macos_runtime.h").read_text()
     packet_bridge_header = (IOS / "PacketTunnel/PacketTunnel-Bridging-Header.h").read_text()
     project = (IOS / "Runner.xcodeproj/project.pbxproj").read_text()
+    app_info = plistlib.loads((IOS / "Runner/Info.plist").read_bytes())
+    extension_info = plistlib.loads((IOS / "PacketTunnel/Info.plist").read_bytes())
     docs = (ROOT / "docs/IOS_PORT.md").read_text()
+    home_phone = (ROOT / "apps/usque_gui/lib/widgets/home/home_phone.dart").read_text()
     workflow = (ROOT / ".github/workflows/ios.yml").read_text()
     rust_build = (ROOT / "tool/build_ios_rust.sh").read_text()
 
+    require(
+        extension_info.get("CFBundleShortVersionString") == "$(FLUTTER_BUILD_NAME)"
+        and extension_info.get("CFBundleVersion") == "$(FLUTTER_BUILD_NUMBER)",
+        "Packet Tunnel Info.plist must directly use Flutter build version variables for install placeholders",
+    )
+    for config_id, xcconfig in (
+        ("A1000000000000000000000C", "9740EEB21CF90195004384FC"),
+        ("A1000000000000000000000D", "7AFA3C8E1D35360C0083082E"),
+        ("A1000000000000000000000E", "7AFA3C8E1D35360C0083082E"),
+    ):
+        config_body = pbx_object_body(project, config_id) or ""
+        require(
+            re.search(rf"baseConfigurationReference\s*=\s*{xcconfig}\b", config_body) is not None,
+            "Packet Tunnel build configurations must inherit Flutter's xcconfig "
+            "so FLUTTER_BUILD_NAME and FLUTTER_BUILD_NUMBER expand",
+        )
+    require(
+        "title: 'usque-ios'" in (ROOT / "apps/usque_gui/lib/app.dart").read_text()
+        and app_info.get("CFBundleDisplayName") == "usque-ios"
+        and app_info.get("CFBundleName") == "usque-ios"
+        and extension_info.get("CFBundleDisplayName") == "usque-ios"
+        and 'private static let displayName = "usque-ios"' in control,
+        "iOS app, tunnel extension, and VPN settings must display usque-ios",
+    )
     require(
         "IOSVPNControlPlane.register(with: registrar)" in app_delegate,
         "Flutter must register the iOS VPN control plugin",
@@ -144,6 +174,7 @@ def main() -> int:
     for method in (
         'case "getCapabilities"',
         'case "snapshot"',
+        'case "exportDiagnostics"',
         'case "connect"',
         'case "retry"',
         'case "initializeIdentity"',
@@ -157,15 +188,39 @@ def main() -> int:
         require(method in engine, f"iOS engine control must implement {method}")
     require(
         "Self.flutterError(" in engine
-        and "private static func flutterError(code: String, message: String) -> FlutterError" in engine,
+        and "private static func flutterError(code: String, message: String) -> FlutterError"
+        in engine,
         "IOSEngineControlPlane must define its own FlutterError helper",
     )
     require(
-        '"vpn": false' in engine
+        "UIDocumentPickerDelegate" in engine
+        and "UIDocumentPickerViewController(forExporting: [url], asCopy: true)" in engine
+        and "IOSOnboardingDiagnosticsReport.make(supportContext: context)" in engine
+        and "allowedPhases: Set<String>" in engine
+        and "allowedFailureCategories: Set<String>" in engine
+        and 'code: "IOS_DIAGNOSTICS_EXPORT_IN_PROGRESS"' in engine
+        and 'code: "IOS_DIAGNOSTICS_EXPORT_FAILED"' in engine
+        and "func documentPickerWasCancelled" in engine
+        and "finishDiagnosticsExport(path: nil)" in engine
+        and "try? FileManager.default.removeItem(at: temporaryURL)" in engine
+        and '"automatic_upload": false' in engine,
+        "iOS diagnostics must export an allowlisted local file and handle repeat, failure, cancel, and cleanup paths",
+    )
+    require(
+        '"vpn": IOSVPNControlPlane.runtimeActivationAllowed' in engine
         and "IOS_RUNTIME_UNVERIFIED" in engine
         and "usque_macos_register_ios_consumer_identity" in engine
         and "usque_macos_validate_warp_identity" in engine,
-        "iOS must keep VPN activation disabled while securely supporting Consumer identity onboarding",
+        "iOS VPN capability may open only through the explicit device-test gate while retaining secure identity onboarding",
+    )
+    require(
+        'Bundle.main.object(forInfoDictionaryKey: "USQUEDeviceTestBuild") as? String == "YES"'
+        in control
+        and "builtInPlugInsURL" in control
+        and 'appendingPathComponent("PacketTunnel.appex", isDirectory: true)' in control
+        and 'extensionInfo["CFBundleIdentifier"] as? String == extensionBundleIdentifier' in control
+        and 'extensionInfo["USQUEDeviceTestBuild"] as? String == "YES"' in control,
+        "Runner must verify its own and the matching embedded Packet Tunnel test markers before activation",
     )
     require(
         "runtimeActivationAllowed else" in engine
@@ -188,6 +243,18 @@ def main() -> int:
         "profiles must be sanitized in the App Group and identities stored in shared Keychain",
     )
     require(
+        all(
+            "enum UsqueSharedKeychainGroup" in source
+            and "signedAppIdentifierPrefix()" in source
+            and "kSecReturnAttributes" in source
+            for source in (engine, provider)
+        )
+        and "UsqueSharedKeychainGroup.resolve()" in engine
+        and "UsqueSharedKeychainGroup.resolve()" in provider
+        and "IDENTITY_KEYCHAIN_UNAVAILABLE" in engine,
+        "Runner and Packet Tunnel must resolve the re-signed Team ID prefix for the shared Keychain group",
+    )
+    require(
         "usque_macos_runtime.h" in runner_bridge,
         "Runner must import the Rust identity C ABI through its bridging header",
     )
@@ -196,6 +263,12 @@ def main() -> int:
         and "usque_macos_ios_session_configuration_json" in runtime_ffi
         and "session_configuration_from_flutter_json" in runtime_ffi,
         "Runner must call the Rust iOS profile-to-session configuration adapter",
+    )
+    require(
+        "request.session.is_valid()" in runtime_controller
+        and "self.network_generation > 0" in runtime_protocol
+        and "parse_packet_session(session)" in runtime_ffi,
+        "Rust control and packet FFI admission must reject zero network generations",
     )
     require(
         '"custom"' in profile_adapter
@@ -217,9 +290,18 @@ def main() -> int:
         "control plugin must pass a one-time envelope to Network Extension start/stop",
     )
     require(
-        "runtimeActivationAllowed = false" in control
+        'Bundle.main.object(forInfoDictionaryKey: "USQUEDeviceTestBuild") as? String == "YES"'
+        in control
         and "guard Self.runtimeActivationAllowed else" in control,
-        "the lower-level iOS start channel must remain fail-closed before device validation",
+        "the lower-level iOS start channel must require the explicit device-test marker",
+    )
+    require(
+        app_info.get("USQUEDeviceTestBuild") == "NO"
+        and extension_info.get("USQUEDeviceTestBuild") == "NO"
+        and 'Bundle.main.object(forInfoDictionaryKey: "USQUEDeviceTestBuild") as? String == "YES"'
+        in provider
+        and "guard Self.deviceTestBuildEnabled else" in provider,
+        "normal Runner and Packet Tunnel builds must default closed and the extension must independently enforce test mode",
     )
     require(
         "IOS_FULL_TUNNEL_UNAVAILABLE" in control
@@ -271,6 +353,10 @@ def main() -> int:
     start_body = provider.split("override func startTunnel", 1)[1].split(
         "override func stopTunnel", 1
     )[0]
+    socket_admission = provider.split('case "protect_socket":', 1)[1].split('case "allow":', 1)[0]
+    stop_tunnel_body = provider.split("override func stopTunnel", 1)[1].split(
+        "/// The containing app uses", 1
+    )[0]
     require(
         "usque_macos_runtime_create_with_broker(" in start_body
         and "iosCredentialCallback" in start_body
@@ -280,6 +366,12 @@ def main() -> int:
     require(
         "Self.validateStartEnvelope(payload)" in start_body and "maximumControlBytes" in start_body,
         "the extension must validate and bound one-time Start options",
+    )
+    require(
+        "defer { payload.resetBytes(in: 0..<payload.count) }" in start_body
+        and "defer { envelope.resetBytes(in: 0..<envelope.count) }" in start_body
+        and "self.submit(envelope, to: handle)" in start_body,
+        "the provider must clear its temporary Start envelope after Rust copies it",
     )
     require(
         "validWarpIdentity(warpIdentity)" in provider
@@ -336,6 +428,23 @@ def main() -> int:
         and "target.port == expectedPort" in provider
         and "canonicalIPAddress" in provider,
         "outer socket admission must be limited to canonical numeric endpoint IPs and port",
+    )
+    require(
+        "let selectedRemote = currentRemoteAddress" in socket_admission
+        and "target.host == selectedRemote" in socket_admission
+        and "apply(network: network, remoteAddress: target.host)" not in socket_admission,
+        "outer endpoint admission must stay pinned to the address used to install full-tunnel routes",
+    )
+    require(
+        'ipPolicy == "auto" || ipPolicy == "ipv6_only" || ipPolicy == "prefer_ipv6"' in provider
+        and "IpPolicy::Auto | IpPolicy::PreferIpv6 | IpPolicy::Ipv6Only => (" in transport_netstack,
+        "the pinned outer endpoint family must match the Rust transport's preferred family",
+    )
+    require(
+        "stopping = true" in stop_tunnel_body
+        and "blocked = true" in stop_tunnel_body
+        and "bridge?.blockForwardingImmediately()" in stop_tunnel_body,
+        "system Stop must immediately block packet forwarding before queued Rust teardown",
     )
     require(
         "NEIPv4Route.default()" in provider
@@ -425,7 +534,10 @@ def main() -> int:
         "rust_to_flow_written_bytes",
     )
     require(
-        all(metric in bridge and metric in control and metric in dart_control for metric in bridge_metrics)
+        all(
+            metric in bridge and metric in control and metric in dart_control
+            for metric in bridge_metrics
+        )
         and "flowToRustQueuedPackets = Self.saturatingAdd" in bridge
         and "rustToFlowWrittenPackets = Self.saturatingAdd" in bridge
         and "private static func saturatingAdd" in bridge,
@@ -527,8 +639,12 @@ def main() -> int:
         "all simulator SDK-qualified Xcode build setting keys must be quoted",
     )
     require(
-        all(target in rust_build for target in ("aarch64-apple-ios", "aarch64-apple-ios-sim", "x86_64-apple-ios"))
-        and '"${IOS_RUST_TARGETS:-aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios}"' in rust_build,
+        all(
+            target in rust_build
+            for target in ("aarch64-apple-ios", "aarch64-apple-ios-sim", "x86_64-apple-ios")
+        )
+        and '"${IOS_RUST_TARGETS:-aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios}"'
+        in rust_build,
         "iOS Rust builds must produce device, Apple Silicon simulator, and Intel simulator archives",
     )
     require(
@@ -574,8 +690,49 @@ def main() -> int:
     )
     require(
         "flutter build ios --simulator --debug --no-pub" in workflow
-        and "flutter build ios --release --no-codesign --no-pub" in workflow,
+        and "flutter build ios --release --no-codesign --no-pub --build-number 32" in workflow,
         "iOS CI must use debug mode for simulator builds and release mode for device builds",
+    )
+    simulator_version_check = "Verify simulator app and Packet Tunnel version metadata"
+    simulator_version_check_body = workflow.split(simulator_version_check, 1)[1].split(
+        "Run iOS native unit tests on an available simulator", 1
+    )[0]
+    require(
+        simulator_version_check in workflow
+        and 'for key in ("CFBundleShortVersionString", "CFBundleVersion"):'
+        in simulator_version_check_body
+        and "if extension_value != app_value:" in simulator_version_check_body
+        and "Simulator Runner and Packet Tunnel version metadata match."
+        in simulator_version_check_body,
+        "iOS CI must verify app-extension version metadata before simulator installation",
+    )
+    device_test_ipa_condition = (
+        "if: ${{ (github.event_name == 'workflow_dispatch' && inputs.build_test_ipa) "
+        "|| (github.event_name == 'push' && startsWith(github.ref, "
+        "'refs/heads/release/ios-device-test-')) }}"
+    )
+    require(
+        "build_test_ipa:" in workflow
+        and workflow.count(device_test_ipa_condition) == 2
+        and 'Set :CFBundleDisplayName "usque-ios TEST"' in workflow
+        and "Payload/Runner.app/PlugIns/PacketTunnel.appex/Info.plist" in workflow
+        and 'app.get("USQUEDeviceTestBuild") != "YES"' in workflow
+        and 'extension.get("USQUEDeviceTestBuild") != "YES"' in workflow
+        and 'app.get("CFBundleDisplayName") != "usque-ios TEST"' in workflow
+        and 'for key in ("CFBundleShortVersionString", "CFBundleVersion"):' in workflow
+        and "extension.get(key) != value" in workflow
+        and 'for bundle in "$app" "$extension"; do' in workflow
+        and '/usr/bin/codesign -dv --verbose=2 "$bundle"' in workflow
+        and "Payload/Runner.app/_CodeSignature/" in workflow
+        and "Payload/Runner.app/PlugIns/PacketTunnel.appex/_CodeSignature/" in workflow
+        and "usque-ios-device-test-unsigned-ipa" in workflow,
+        "the explicit device-test workflow must validate test markers, matching version metadata and unsigned app/extension bundles while allowing nested framework signatures",
+    )
+    require(
+        "app.snapshot.warning" in home_phone
+        and "TEST BUILD ONLY:" in home_phone
+        and "ios-device-test-warning" in home_phone,
+        "the iPhone home card must visibly display the test-only warning from the runtime snapshot",
     )
     require(
         "plutil -lint apps/usque_gui/ios/Runner.xcodeproj/project.pbxproj" in workflow,
@@ -583,10 +740,11 @@ def main() -> int:
     )
     require(
         "Verify resolved Rust linker settings for simulator" in workflow
-        and 'expected_suffix="/target/ios/iphonesimulator/release/libusque_macos_runtime.a"' in workflow
+        and 'expected_suffix="/target/ios/iphonesimulator/release/libusque_macos_runtime.a"'
+        in workflow
         and 'lipo "$simulator_archive" -verify_arch arm64 x86_64' in workflow
         and "for arch in arm64 x86_64; do" in workflow
-        and "-arch \"$arch\"" in workflow
+        and '-arch "$arch"' in workflow
         and "USQUE_RUST_ARCHIVE = " in workflow
         and "OTHER_LDFLAGS = " in workflow,
         "iOS CI must verify both simulator architectures select and link matching Rust archives",

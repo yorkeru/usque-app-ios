@@ -2,10 +2,68 @@ import Flutter
 import Foundation
 import NetworkExtension
 import Security
+import UIKit
+
+enum IOSOnboardingDiagnosticsReport {
+  private static let allowedPhases: Set<String> = [
+    "idle", "submitting", "reconciling", "ready", "interrupted", "failed", "unavailable",
+  ]
+  private static let allowedFailureCategories: Set<String> = [
+    "invalid_request", "registration_failed", "secure_storage_failed", "keychain_group_unavailable",
+    "local_persistence_failed", "unsupported_operation", "setup_recovery_required",
+    "interrupted", "engine_or_timeout", "other", "unknown",
+  ]
+
+  static func make(supportContext: Any?) -> [String: Any] {
+    let context = supportContext as? [String: Any] ?? [:]
+    let os = ProcessInfo.processInfo.operatingSystemVersion
+    let phase = context["onboarding_phase"] as? String ?? ""
+    let category = context["failure_category"] as? String ?? ""
+    var onboarding: [String: Any] = [
+      "phase": allowedPhases.contains(phase) ? phase : "unknown",
+      "failure_category": allowedFailureCategories.contains(category) ? category : "unknown",
+      "step": NSNull(),
+    ]
+    if let step = context["onboarding_step"] as? Int, (0...3).contains(step) {
+      onboarding["step"] = step
+    }
+    if let complete = context["onboarding_complete"] as? Bool {
+      onboarding["complete"] = complete
+    }
+    let formatter = ISO8601DateFormatter()
+    formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+    return [
+      "schema_version": 1,
+      "generated_at_utc": formatter.string(from: Date()),
+      "app": [
+        "version": Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "unknown",
+        "build": Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "unknown",
+      ],
+      "system": [
+        "name": "iOS",
+        "version": "\(os.majorVersion).\(os.minorVersion).\(os.patchVersion)",
+      ],
+      "onboarding": onboarding,
+      "keychain": UsqueSharedKeychainGroup.diagnostics(),
+      "privacy": [
+        "automatic_upload": false,
+        "included_fields": [
+          "schema_version", "generated_at_utc", "app_version", "app_build", "ios_version",
+          "onboarding_phase", "onboarding_step", "failure_category", "onboarding_complete",
+          "keychain_status_codes", "keychain_group_shape", "bundle_id_unchanged",
+        ],
+        "excluded_fields": [
+          "account_names_or_ids", "credentials_and_keys", "zero_trust_links", "profile_settings",
+          "network_addresses", "raw_error_text", "logs",
+        ],
+      ],
+    ]
+  }
+}
 
 /// Main-app engine bridge. The Network Extension lifecycle is wired, but VPN
 /// activation remains gated until signed-device route/leak validation passes.
-final class IOSEngineControlPlane: NSObject, FlutterPlugin, FlutterStreamHandler {
+final class IOSEngineControlPlane: NSObject, FlutterPlugin, FlutterStreamHandler, UIDocumentPickerDelegate {
   private static let channelName = "io.github.georgexie2333.usque/engine"
   private static let eventChannelName = "io.github.georgexie2333.usque/engine_events"
   private static let extensionBundleIdentifier = "io.github.georgexie2333.usque.PacketTunnel"
@@ -17,6 +75,9 @@ final class IOSEngineControlPlane: NSObject, FlutterPlugin, FlutterStreamHandler
 
   private var eventSink: FlutterEventSink?
   private var eventTimer: Timer?
+  private var pendingDiagnosticsResult: FlutterResult?
+  private var pendingDiagnosticsTemporaryURL: URL?
+  private var wireguardExportInFlight = false
   private let lifecycleStateQueue = DispatchQueue(
     label: "io.github.georgexie2333.usque.engine.lifecycle"
   )
@@ -69,6 +130,10 @@ final class IOSEngineControlPlane: NSObject, FlutterPlugin, FlutterStreamHandler
       registerIdentity(call.arguments, result: result)
     case "getInitialIdentityState":
       initialIdentityState(call.arguments, result: result)
+    case "exportDiagnostics":
+      exportDiagnostics(call.arguments, result: result)
+    case "exportWarpWireguardConfig":
+      exportWarpWireguardConfig(result: result)
     case "provisionIdentity":
       var args = call.arguments as? [String: Any] ?? [:]
       args["operation_id"] = UUID().uuidString.lowercased()
@@ -114,6 +179,163 @@ final class IOSEngineControlPlane: NSObject, FlutterPlugin, FlutterStreamHandler
     return nil
   }
 
+  private func exportDiagnostics(_ arguments: Any?, result: @escaping FlutterResult) {
+    guard pendingDiagnosticsResult == nil else {
+      result(FlutterError(
+        code: "IOS_DIAGNOSTICS_EXPORT_IN_PROGRESS",
+        message: "A diagnostic report is already being saved.",
+        details: nil
+      ))
+      return
+    }
+    let context = (arguments as? [String: Any])?["support_context"]
+    let report = IOSOnboardingDiagnosticsReport.make(supportContext: context)
+    guard JSONSerialization.isValidJSONObject(report),
+          let data = try? JSONSerialization.data(withJSONObject: report, options: [.prettyPrinted, .sortedKeys]) else {
+      result(FlutterError(
+        code: "IOS_DIAGNOSTICS_EXPORT_FAILED",
+        message: "The local diagnostic report could not be prepared.",
+        details: nil
+      ))
+      return
+    }
+    let timestamp = Int(Date().timeIntervalSince1970 * 1000)
+    let url = FileManager.default.temporaryDirectory
+      .appendingPathComponent("usque-ios-diagnostics-\(timestamp).json")
+    do {
+      try data.write(to: url, options: .atomic)
+    } catch {
+      result(FlutterError(
+        code: "IOS_DIAGNOSTICS_EXPORT_FAILED",
+        message: "The local diagnostic report could not be written.",
+        details: nil
+      ))
+      return
+    }
+    pendingDiagnosticsResult = result
+    pendingDiagnosticsTemporaryURL = url
+    DispatchQueue.main.async {
+      guard let presenter = self.topmostViewController() else {
+        self.finishDiagnosticsExport(
+          path: nil,
+          error: FlutterError(
+            code: "IOS_DIAGNOSTICS_EXPORT_UNAVAILABLE",
+            message: "The save location picker is unavailable.",
+            details: nil
+          )
+        )
+        return
+      }
+      let picker: UIDocumentPickerViewController
+      if #available(iOS 14.0, *) {
+        picker = UIDocumentPickerViewController(forExporting: [url], asCopy: true)
+      } else {
+        picker = UIDocumentPickerViewController(url: url, in: .exportToService)
+      }
+      picker.delegate = self
+      picker.shouldShowFileExtensions = true
+      presenter.present(picker, animated: true)
+    }
+  }
+
+  /// Generates a fresh WARP WireGuard configuration and hands it to the share
+  /// sheet as a .conf file, so it can be imported into the WireGuard app.
+  /// This works without the Network Extension entitlement (free signing).
+  private func exportWarpWireguardConfig(result: @escaping FlutterResult) {
+    guard !wireguardExportInFlight else {
+      result(FlutterError(code: "WIREGUARD_EXPORT_IN_PROGRESS", message: "A WireGuard configuration is already being generated.", details: nil))
+      return
+    }
+    wireguardExportInFlight = true
+    DispatchQueue.global(qos: .userInitiated).async {
+      var output = UsqueMacosBuffer(data: nil, len: 0)
+      let status = usque_macos_generate_warp_wireguard_config(&output)
+      defer { usque_macos_buffer_free(output) }
+      guard status == 0, let pointer = output.data, output.len > 0, output.len <= 16 * 1024 else {
+        DispatchQueue.main.async {
+          self.wireguardExportInFlight = false
+          result(FlutterError(code: "WIREGUARD_GENERATION_FAILED", message: "The WireGuard configuration could not be generated. Check the network connection and try again.", details: nil))
+        }
+        return
+      }
+      var configuration = Data(bytes: pointer, count: output.len)
+      memset(pointer, 0, output.len)
+      let directory = FileManager.default.temporaryDirectory
+        .appendingPathComponent("wireguard-\(UUID().uuidString)", isDirectory: true)
+      let url = directory.appendingPathComponent("usque-warp.conf")
+      do {
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try configuration.write(to: url, options: [.atomic, .completeFileProtection])
+      } catch {
+        configuration.resetBytes(in: 0..<configuration.count)
+        try? FileManager.default.removeItem(at: directory)
+        DispatchQueue.main.async {
+          self.wireguardExportInFlight = false
+          result(FlutterError(code: "WIREGUARD_EXPORT_FAILED", message: "The WireGuard configuration could not be written.", details: nil))
+        }
+        return
+      }
+      configuration.resetBytes(in: 0..<configuration.count)
+      DispatchQueue.main.async {
+        guard let presenter = self.topmostViewController() else {
+          try? FileManager.default.removeItem(at: directory)
+          self.wireguardExportInFlight = false
+          result(FlutterError(code: "WIREGUARD_EXPORT_UNAVAILABLE", message: "The share sheet is unavailable.", details: nil))
+          return
+        }
+        let sheet = UIActivityViewController(activityItems: [url], applicationActivities: nil)
+        var finished = false
+        sheet.completionWithItemsHandler = { _, completed, _, _ in
+          guard !finished else { return }
+          finished = true
+          try? FileManager.default.removeItem(at: directory)
+          self.wireguardExportInFlight = false
+          result(completed ? "shared" : nil)
+        }
+        if let popover = sheet.popoverPresentationController {
+          popover.sourceView = presenter.view
+          popover.sourceRect = CGRect(x: presenter.view.bounds.midX, y: presenter.view.bounds.midY, width: 0, height: 0)
+          popover.permittedArrowDirections = []
+        }
+        presenter.present(sheet, animated: true)
+      }
+    }
+  }
+
+  private func topmostViewController() -> UIViewController? {
+    let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+    let root = scenes.flatMap { $0.windows }.first(where: { $0.isKeyWindow })?.rootViewController
+    var top = root
+    while let presented = top?.presentedViewController {
+      top = presented
+    }
+    return top
+  }
+
+  private func finishDiagnosticsExport(path: String?, error: FlutterError? = nil) {
+    let completion = pendingDiagnosticsResult
+    let temporaryURL = pendingDiagnosticsTemporaryURL
+    pendingDiagnosticsResult = nil
+    pendingDiagnosticsTemporaryURL = nil
+    if let temporaryURL {
+      try? FileManager.default.removeItem(at: temporaryURL)
+    }
+    guard let completion else { return }
+    if let error {
+      completion(error)
+    } else {
+      completion(path)
+    }
+  }
+
+  func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+    finishDiagnosticsExport(path: urls.first?.path)
+  }
+
+  func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
+    finishDiagnosticsExport(path: nil)
+  }
+
   private func enqueueLifecycleOperation(_ operation: @escaping () -> Void) {
     lifecycleStateQueue.async {
       self.pendingLifecycleOperations.append(operation)
@@ -143,7 +365,7 @@ final class IOSEngineControlPlane: NSObject, FlutterPlugin, FlutterStreamHandler
   }
 
   private static let capabilities: [String: Any] = [
-    "vpn": false, "system_proxy": false, "vpn_gate_tcp": false,
+    "vpn": IOSVPNControlPlane.runtimeActivationAllowed, "system_proxy": false, "vpn_gate_tcp": false,
     "chain_profile_import": false, "chain_openvpn_udp": false, "chain_wireguard": false,
     "chain_warp_wireguard": false, "chain_proton_vpn": false,
     "proton_account_warp_fallback": false, "proton_server_switching": false,
@@ -473,6 +695,12 @@ final class IOSEngineControlPlane: NSObject, FlutterPlugin, FlutterStreamHandler
       let systemStatus = status["status"] as? String
     else { return unavailableSnapshot("IOS_NETWORK_EXTENSION_STATUS_INVALID") }
     let runtime = status["provider_snapshot"] as? [String: Any]
+    let testBuildTunnelActive = IOSVPNControlPlane.runtimeActivationAllowed
+      && systemStatus == "connected"
+      && runtime?["phase"] as? String == "connected"
+      && runtime?["protection_active"] as? Bool == true
+      && runtime?["network_settings_installed"] as? Bool == true
+      && runtime?["blocked"] as? Bool == false
     let phase: String
     let frontendPhase: String
     let errorCode: Any
@@ -490,9 +718,15 @@ final class IOSEngineControlPlane: NSObject, FlutterPlugin, FlutterStreamHandler
       frontendPhase = "disabled"
       errorCode = NSNull()
     case "connected":
-      phase = "error"
-      frontendPhase = "error"
-      errorCode = "IOS_RUNTIME_UNVERIFIED"
+      if testBuildTunnelActive {
+        phase = "connected"
+        frontendPhase = "active"
+        errorCode = NSNull()
+      } else {
+        phase = "error"
+        frontendPhase = "error"
+        errorCode = "IOS_RUNTIME_UNVERIFIED"
+      }
     case "invalid", "disconnected", "unknown":
       phase = "disconnected"
       frontendPhase = "disabled"
@@ -508,7 +742,9 @@ final class IOSEngineControlPlane: NSObject, FlutterPlugin, FlutterStreamHandler
       "error_code": errorCode,
       "error_retryable": false,
       "warning": observedActive
-        ? "System tunnel state is observed, but iOS production readiness remains disabled."
+        ? (IOSVPNControlPlane.runtimeActivationAllowed
+          ? "TEST BUILD ONLY: verify traffic and leaks manually; iOS production readiness remains disabled."
+          : "System tunnel state is observed, but iOS production readiness remains disabled.")
         : NSNull(),
       "frontends": [[
         "kind": "tunnel",
@@ -522,6 +758,7 @@ final class IOSEngineControlPlane: NSObject, FlutterPlugin, FlutterStreamHandler
       "ios_vpn_data_plane_ready": false,
       "ios_runtime_unverified": true,
       "production_capable": false,
+      "ios_device_test_build": IOSVPNControlPlane.runtimeActivationAllowed,
     ]
     if let runtime { snapshot["ios_provider_snapshot"] = runtime }
     return snapshot
@@ -782,11 +1019,13 @@ final class IOSEngineControlPlane: NSObject, FlutterPlugin, FlutterStreamHandler
         let bytes = raw.bindMemory(to: UInt8.self)
         return usque_macos_validate_warp_identity(bytes.baseAddress, identity.count) == 0
       }
-      let stored = isValid && self.saveIdentity(identity, profileID: profileID)
+      let storeStatus = isValid ? self.saveIdentity(identity, profileID: profileID) : errSecParam
+      UsqueSharedKeychainGroup.recordStore(storeStatus)
       identity.resetBytes(in: 0..<identity.count)
-      guard stored else {
+      guard storeStatus == errSecSuccess else {
+        let code = storeStatus == errSecMissingEntitlement ? "IDENTITY_KEYCHAIN_UNAVAILABLE" : "IDENTITY_STORAGE_FAILED"
         DispatchQueue.main.async {
-          result(FlutterError(code: "IDENTITY_STORAGE_FAILED", message: "The identity could not be securely stored.", details: nil))
+          result(FlutterError(code: code, message: "The identity could not be securely stored.", details: nil))
         }
         return
       }
@@ -815,8 +1054,8 @@ final class IOSEngineControlPlane: NSObject, FlutterPlugin, FlutterStreamHandler
     return valid
   }
 
-  private func saveIdentity(_ identity: Data, profileID: String) -> Bool {
-    guard let accessGroup = Self.keychainAccessGroup else { return false }
+  private func saveIdentity(_ identity: Data, profileID: String) -> OSStatus {
+    guard let accessGroup = Self.keychainAccessGroup else { return errSecMissingEntitlement }
     let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
                                 kSecAttrService as String: Self.identityService,
                                 kSecAttrAccount as String: profileID.lowercased(),
@@ -824,11 +1063,10 @@ final class IOSEngineControlPlane: NSObject, FlutterPlugin, FlutterStreamHandler
     let attributes: [String: Any] = [kSecValueData as String: identity,
                                      kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly]
     let update = SecItemUpdate(query as CFDictionary, attributes as CFDictionary)
-    if update == errSecSuccess { return true }
-    guard update == errSecItemNotFound else { return false }
+    guard update == errSecItemNotFound else { return update }
     var add = query
     for (key, value) in attributes { add[key] = value }
-    return SecItemAdd(add as CFDictionary, nil) == errSecSuccess
+    return SecItemAdd(add as CFDictionary, nil)
   }
 
   private func deleteIdentity(profileID: String) {
@@ -841,10 +1079,7 @@ final class IOSEngineControlPlane: NSObject, FlutterPlugin, FlutterStreamHandler
   }
 
   private static var keychainAccessGroup: String? {
-    guard let group = Bundle.main.object(forInfoDictionaryKey: "UsqueKeychainAccessGroup") as? String,
-          let bundleID = Bundle.main.bundleIdentifier,
-          group.hasSuffix(bundleID + ".shared"), !group.contains("$(AppIdentifierPrefix)") else { return nil }
-    return group
+    UsqueSharedKeychainGroup.resolve()
   }
 
   private static func flutterError(code: String, message: String) -> FlutterError {
@@ -854,5 +1089,105 @@ final class IOSEngineControlPlane: NSObject, FlutterPlugin, FlutterStreamHandler
   private static func encode(_ profiles: [[String: Any]]) -> String {
     guard let data = try? JSONSerialization.data(withJSONObject: profiles, options: [.fragmentsAllowed]) else { return "[]" }
     return String(data: data, encoding: .utf8) ?? "[]"
+  }
+}
+
+/// Resolves the shared Keychain access group at run time. Unsigned device-test
+/// builds expand `$(AppIdentifierPrefix)` to an empty string, and re-signing
+/// later adds the signer's Team ID only to the entitlements, so the prefix is
+/// read from the access group the signed process actually owns.
+enum UsqueSharedKeychainGroup {
+  static let suffix = "io.github.georgexie2333.usque.shared"
+  private static let probeService = "io.github.georgexie2333.usque.keychain-prefix"
+  private static let lock = NSLock()
+  private static var cached: String?
+  /// Privacy-safe facts about the last resolution, for exported diagnostics only.
+  static var lastProbeStatus: OSStatus?
+  static var lastDefaultGroupShape = "unknown"
+  static var lastStoreStatus: OSStatus?
+
+  static func diagnostics() -> [String: Any] {
+    _ = resolve()
+    lock.lock()
+    defer { lock.unlock() }
+    return [
+      "probe_status": lastProbeStatus.map { Int($0) as Any } ?? NSNull(),
+      "default_group_shape": lastDefaultGroupShape,
+      "store_status": lastStoreStatus.map { Int($0) as Any } ?? NSNull(),
+      "bundle_id_unchanged": Bundle.main.bundleIdentifier == "io.github.georgexie2333.usque",
+      "shared_group_resolved": cached != nil,
+    ]
+  }
+
+  static func recordStore(_ status: OSStatus) {
+    lock.lock()
+    lastStoreStatus = status
+    lock.unlock()
+  }
+
+  static func resolve() -> String? {
+    lock.lock()
+    defer { lock.unlock() }
+    if let cached { return cached }
+    guard let template = Bundle.main.object(forInfoDictionaryKey: "UsqueKeychainAccessGroup") as? String,
+      template == suffix || template.hasSuffix("." + suffix),
+      !template.contains("$("),
+      let prefix = signedAppIdentifierPrefix()
+    else { return nil }
+    let group = prefix + "." + suffix
+    cached = group
+    return group
+  }
+
+  private static func signedAppIdentifierPrefix() -> String? {
+    let query: [String: Any] = [
+      kSecClass as String: kSecClassGenericPassword,
+      kSecAttrService as String: probeService,
+      kSecAttrAccount as String: "app-identifier-prefix",
+      kSecReturnAttributes as String: true,
+      kSecMatchLimit as String: kSecMatchLimitOne,
+    ]
+    var item: CFTypeRef?
+    var status = SecItemCopyMatching(query as CFDictionary, &item)
+    if status == errSecItemNotFound {
+      var add = query
+      add.removeValue(forKey: kSecMatchLimit as String)
+      add[kSecValueData as String] = Data([0])
+      add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+      item = nil
+      status = SecItemAdd(add as CFDictionary, &item)
+    }
+    lastProbeStatus = status
+    if status == errSecSuccess, let attributes = item as? [String: Any],
+      let group = attributes[kSecAttrAccessGroup as String] as? String
+    {
+      lastDefaultGroupShape = describe(group)
+    }
+    guard status == errSecSuccess,
+      let attributes = item as? [String: Any],
+      let group = attributes[kSecAttrAccessGroup as String] as? String,
+      let dot = group.firstIndex(of: ".")
+    else { return nil }
+    let prefix = String(group[..<dot])
+    guard prefix.count == 10,
+      prefix.unicodeScalars.allSatisfy({ ("A"..."Z").contains($0) || ("0"..."9").contains($0) })
+    else { return nil }
+    return prefix
+  }
+
+  private static func describe(_ group: String) -> String {
+    guard let dot = group.firstIndex(of: ".") else { return "no_prefix" }
+    let prefix = group[..<dot]
+    let rest = String(group[group.index(after: dot)...])
+    let prefixShape = prefix.count == 10 ? "team_prefix" : "nonstandard_prefix_\(prefix.count)"
+    let restShape: String
+    switch rest {
+    case suffix: restShape = "shared_group"
+    case "io.github.georgexie2333.usque": restShape = "app_bundle_id"
+    case "*": restShape = "wildcard"
+    default:
+      restShape = rest == Bundle.main.bundleIdentifier ? "signed_bundle_id" : "other_group"
+    }
+    return prefixShape + "+" + restShape
   }
 }

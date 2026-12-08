@@ -521,7 +521,7 @@ from generic HTTP/3 support.
 | Platform restoration pending | Report applying; never infer applied from request acceptance. |
 
 The [shared planner](../crates/usque-core/src/network_settings.rs) owns these
-rules. The [desktop adapter](../crates/usque-engine/src/network_settings.rs)
+rules. The desktop adapter
 reserves an immediately available lifecycle executor before the short save
 transaction. Ordinary busy-executor saves do not acquire an application queue
 entry. The Windows system-proxy switch is a narrow exception: one worker waits

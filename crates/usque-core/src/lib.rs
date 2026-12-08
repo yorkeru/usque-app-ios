@@ -77,3 +77,12 @@ pub use state::{
 
 pub const PRODUCT_NAME: &str = "Usque";
 pub const APPLICATION_ID: &str = "io.github.georgexie2333.usque";
+
+/// RFC 3339 UTC timestamp with exactly three fractional digits and a `Z`
+/// suffix (for example `2026-12-08T09:36:00.123Z`). Sub-millisecond digits
+/// are truncated, matching the former chrono `SecondsFormat::Millis` output.
+pub fn rfc3339_millis(time: jiff::Timestamp) -> String {
+    jiff::fmt::temporal::DateTimePrinter::new()
+        .precision(Some(3))
+        .timestamp_to_string(&time)
+}

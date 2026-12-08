@@ -5,8 +5,13 @@ import os
 import sys
 from pathlib import Path
 
-from release_contract import ContractError, normalize_commit, verify_push_run
-from release_signing_review import gh_json, object_value
+from workflow_evidence import (
+    ContractError,
+    gh_json,
+    normalize_commit,
+    object_value,
+    verify_push_run,
+)
 
 REQUIRED_JOBS = {
     "ci.yml": {"CI / gate"},

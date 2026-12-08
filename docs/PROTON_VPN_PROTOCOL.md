@@ -2,10 +2,10 @@
 
 审查日期：2026-10-19。本合同记录固定官方源码中的网络格式及本实验的
 实现边界；源码审查不代表第三方客户端已通过服务端认证。参见
-[PoC 使用说明](../tool/proton_poc/README.md)和
-[验证结果](PROTON_VPN_POC_VALIDATION.md)。下文明确标为 PoC 的行为属于独立
+PoC 使用说明和
+验证结果。下文明确标为 PoC 的行为属于独立
 Python 实验；当前 Rust/Flutter 产品实现另见本文末尾的原生实现章节、
-[使用指南](PROTON_VPN.md)与[原生验证记录](PROTON_VPN_NATIVE_VALIDATION.md)。
+[使用指南](PROTON_VPN.md)与原生验证记录。
 
 ## 固定上游与许可
 
@@ -19,7 +19,7 @@ Python 实验；当前 Rust/Flutter 产品实现另见本文末尾的原生实�
 行为，没有移植其 Kotlin 实现或捆绑官方 SDK。go-srp 的 MIT 声明与适用的
 来源说明保留在 PoC SRP 文件和测试向量旁。独立 Python 实现所依赖 wheel 的
 版本、哈希、许可和体积见
-[依赖记录](../tool/proton_poc/DEPENDENCIES.md)。MIT 项目许可不会覆盖上游许可。
+依赖记录。MIT 项目许可不会覆盖上游许可。
 这三个固定版本是分别审查的源码快照，不声称 Android 构建实际链接了所列
 Core 或 go-srp 提交。
 
@@ -195,8 +195,8 @@ frame。`deviceName` 仅从真实系统类型和架构的 `Linux/usque <machine>
 对应发送空字体值、空输入法数组及 false 主题默认值。这些属于明确的 Linux
 适配选择，服务端接受性未知，不应描述为官方支持。frame 不进入日志或报告。
 实现与合成编码测试分别为
-[challenge.py](../tool/proton_poc/challenge.py)、
-[test_proton_challenge.py](../tool/test_proton_challenge.py)。
+challenge.py、
+test_proton_challenge.py。
 
 另一个尚未覆盖的编码差异来自对 Kotlin 类型和默认 Json 行为的推断，未捕获
 官方 App 的 HTTP 请求，也没有查到对应的官方序列化 fixture，不能称为实测
@@ -522,14 +522,14 @@ token、原生窗口桥接或 API 请求身份。
 展示撤销结果未知的状态。异常原文及未知错误代码不会显示。
 这些回归检查不证明用户设备上此次关闭的具体触发原因。
 
-[离线永久回归](../tool/test_proton_native_bridge.py)使用独立接口 fixture 表达
+离线永久回归使用独立接口 fixture 表达
 上述平台选择和 frame 结果路由，执行实际生成的监听代码，保留 Windows 空分支，
 使用生产环境的跨来源 iframe 地址，并按该 iframe 的 origin 模拟官方父页面的
 转发。覆盖脚本对话框无回调、缺少顶层转发、submit 移除 iframe、重复结果及错误来源，
 并验证结果 token 未拼接。未把官方 JavaScript 源码复制进仓库，也没有据此宣称
 真实 WebView 页面、服务端接受性或 WebView/API 出口一致性已经通过。
 
-[Windows WebView2 回归](../apps/usque_gui/windows/runner/proton_verification_webview_test.cpp)
+Windows WebView2 回归
 另以真实浏览器内核加载两个不同 HTTPS origin 的合成文档，执行正式 Session 的
 注入、原生回调和关闭流程；所有请求均被拦截为本地合成响应。它验证跨来源结果
 会自动关闭窗口及错误来源、错误挑战被拒绝，不等价于真实 Proton 拼图或服务端验收。

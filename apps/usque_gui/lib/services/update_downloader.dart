@@ -230,7 +230,10 @@ class UpdateDownloader {
       _validateDownloadUri(uri, initial: redirects == 0);
       final request = await client.getUrl(uri);
       request.followRedirects = false;
-      request.headers.set(HttpHeaders.userAgentHeader, 'Usque update-download');
+      request.headers.set(
+        HttpHeaders.userAgentHeader,
+        'usque-ios update-download',
+      );
       request.headers.set(HttpHeaders.acceptHeader, 'application/octet-stream');
       final response = await request.close().timeout(responseTimeout);
       if (response.isRedirect) {
@@ -327,7 +330,7 @@ class UpdateDownloader {
                   '$expectedExtension';
       if (!exactRepositoryAsset) {
         throw const UpdateDownloadException(
-          'The update package was not an exact Usque GitHub release asset.',
+          'The update package was not an exact usque-ios GitHub release asset.',
         );
       }
     }

@@ -10,12 +10,31 @@ final class IOSVPNControlPlane: NSObject, FlutterPlugin {
   private static let channelName = "io.github.georgexie2333.usque/ios_vpn"
   private static let extensionBundleIdentifier =
     "io.github.georgexie2333.usque.PacketTunnel"
-  private static let displayName = "Usque VPN"
+  private static let displayName = "usque-ios"
   private static let startOptionKey = "runtime_start_envelope"
   private static let maximumStartEnvelopeBytes = 2 * 1024 * 1024
-  // Keep the final activation gate closed until signed-device route and leak
-  // validation has passed. The native lifecycle below is wired and testable.
-  static let runtimeActivationAllowed = false
+  // Both the app and its embedded Network Extension must be the explicitly
+  // marked device-test build; ordinary and mismatched bundles fail closed.
+  static let runtimeActivationAllowed: Bool = {
+    guard Bundle.main.object(forInfoDictionaryKey: "USQUEDeviceTestBuild") as? String == "YES",
+      let extensionInfoURL = Bundle.main.builtInPlugInsURL?
+        .appendingPathComponent("PacketTunnel.appex", isDirectory: true)
+        .appendingPathComponent("Info.plist"),
+      let extensionInfoData = try? Data(contentsOf: extensionInfoURL),
+      let propertyList = try? PropertyListSerialization.propertyList(
+        from: extensionInfoData,
+        options: [],
+        format: nil
+      ),
+      let extensionInfo = propertyList as? [String: Any],
+      extensionInfo["CFBundleIdentifier"] as? String == extensionBundleIdentifier,
+      let networkExtension = extensionInfo["NSExtension"] as? [String: Any],
+      networkExtension["NSExtensionPointIdentifier"] as? String
+        == "com.apple.networkextension.packet-tunnel",
+      extensionInfo["USQUEDeviceTestBuild"] as? String == "YES"
+    else { return false }
+    return true
+  }()
 
   static func register(with registrar: FlutterPluginRegistrar) {
     let channel = FlutterMethodChannel(

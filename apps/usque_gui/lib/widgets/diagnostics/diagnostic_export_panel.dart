@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
@@ -11,9 +12,27 @@ import '../usque_dialog.dart';
 /// reports where it was saved. Nothing is uploaded.
 Future<void> exportDiagnosticsWithConsent(
   BuildContext context,
-  AppController controller,
-) async {
+  AppController controller, {
+  Map<String, Object?>? supportContext,
+}) async {
   final strings = controller.strings;
+  final iosSanitizedReport = defaultTargetPlatform == TargetPlatform.iOS;
+  final simplifiedChinese = strings.languageCode == 'zh';
+  final includedBody = iosSanitizedReport
+      ? simplifiedChinese
+            ? '仅包含报告格式版本、生成时间、应用与 iOS 版本；如有上下文，还包含经过限制的 onboarding 阶段、步骤和固定失败类别。'
+            : 'Report format version, generation time, app/iOS versions, and—when available—allowlisted onboarding stage, step, and fixed failure category.'
+      : strings.get('diag_export_included_body');
+  final excludedBody = iosSanitizedReport
+      ? simplifiedChinese
+            ? '不包含账号名称或 ID、WARP 凭据、许可证密钥、Zero Trust 链接、配置项、网络地址、原始错误文本或日志。'
+            : 'Account names or IDs, WARP credentials, license keys, Zero Trust links, profile settings, network addresses, raw error text, and logs.'
+      : strings.get('diag_export_excluded_body');
+  final localOnlyBody = iosSanitizedReport
+      ? simplifiedChinese
+            ? '这份精简 JSON 报告只保存到你选择的位置；不会自动上传。'
+            : 'This small JSON report is saved only where you choose; it is never uploaded automatically.'
+      : strings.get('diag_export_local_only');
   final confirmed = await showDialog<bool>(
     context: context,
     builder: (context) => UsqueDialog(
@@ -26,22 +45,13 @@ Future<void> exportDiagnosticsWithConsent(
         children: <Widget>[
           Text(strings.get('diag_export_included')),
           const SizedBox(height: 8),
-          _PrivacyRow(
-            icon: LucideIcons.circleCheck,
-            text: strings.get('diag_export_included_body'),
-          ),
+          _PrivacyRow(icon: LucideIcons.circleCheck, text: includedBody),
           const SizedBox(height: 6),
           Text(strings.get('diag_export_excluded')),
           const SizedBox(height: 8),
-          _PrivacyRow(
-            icon: LucideIcons.shieldCheck,
-            text: strings.get('diag_export_excluded_body'),
-          ),
+          _PrivacyRow(icon: LucideIcons.shieldCheck, text: excludedBody),
           const SizedBox(height: 12),
-          Text(
-            strings.get('diag_export_local_only'),
-            style: Theme.of(context).textTheme.bodySmall,
-          ),
+          Text(localOnlyBody, style: Theme.of(context).textTheme.bodySmall),
         ],
       ),
       actions: <Widget>[
@@ -58,13 +68,22 @@ Future<void> exportDiagnosticsWithConsent(
     ),
   );
   if (confirmed != true) return;
-  final destination = await controller.diagnostics.export();
+  final destination = await controller.diagnostics.export(
+    supportContext: supportContext,
+  );
   if (context.mounted && destination != null) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('${strings.get('diagnostics_saved')} $destination'),
-      ),
-    );
+    final savedMessage = iosSanitizedReport
+        ? simplifiedChinese
+              ? '诊断资料已保存到'
+              : 'Diagnostic report saved to'
+        : strings.get('diagnostics_saved');
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text('$savedMessage $destination')));
+  } else if (context.mounted && controller.diagnostics.lastError != null) {
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(controller.diagnostics.lastError!)));
   }
 }
 

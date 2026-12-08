@@ -27,38 +27,54 @@ class HomePhoneHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Row(
-      children: [
-        Semantics(
-          label: 'Usque',
-          header: true,
-          excludeSemantics: true,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
+    final brand = Semantics(
+      label: 'usque-ios',
+      header: true,
+      excludeSemantics: true,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const UsqueLogo(size: 40),
+          const SizedBox(width: UsqueSpace.s),
+          Flexible(child: Text('usque-ios', style: theme.textTheme.titleLarge)),
+        ],
+      ),
+    );
+    final account = ControllerSelector<(String, String)>(
+      controller: controller,
+      active: (app) => app.section == AppSection.home,
+      selector: (app) =>
+          (app.strings.accountName(app.activeProfile), app.strings.catalogId),
+      builder: (context, view) =>
+          _AccountChip(controller: controller, name: view.$1),
+    );
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final largeText = MediaQuery.textScalerOf(context).scale(16) >= 24;
+        if (constraints.maxWidth < 340 || largeText) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const UsqueLogo(size: 40),
-              const SizedBox(width: UsqueSpace.s),
-              Text('Usque', style: theme.textTheme.titleLarge),
+              brand,
+              const SizedBox(height: UsqueSpace.s),
+              Align(alignment: AlignmentDirectional.centerEnd, child: account),
             ],
-          ),
-        ),
-        const SizedBox(width: UsqueSpace.m),
-        Expanded(
-          child: Align(
-            alignment: AlignmentDirectional.centerEnd,
-            child: ControllerSelector<(String, String)>(
-              controller: controller,
-              active: (app) => app.section == AppSection.home,
-              selector: (app) => (
-                app.strings.accountName(app.activeProfile),
-                app.strings.catalogId,
+          );
+        }
+        return Row(
+          children: [
+            Flexible(child: brand),
+            const SizedBox(width: UsqueSpace.m),
+            Expanded(
+              child: Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: account,
               ),
-              builder: (context, view) =>
-                  _AccountChip(controller: controller, name: view.$1),
             ),
-          ),
-        ),
-      ],
+          ],
+        );
+      },
     );
   }
 }
@@ -244,6 +260,7 @@ typedef _StatusView = ({
   bool alwaysOn,
   bool lockdown,
   bool connected,
+  String? warning,
   String? transport,
   String? family,
   FrontendSettings outputs,
@@ -275,6 +292,7 @@ class HomeStatusCard extends StatelessWidget {
       alwaysOn: app.snapshot.alwaysOn,
       lockdown: app.snapshot.platformLockdown,
       connected: app.snapshot.isConnected,
+      warning: app.snapshot.warning,
       transport: app.snapshot.transport,
       family: app.snapshot.addressFamily,
       outputs: app.activeProfile.frontends,
@@ -290,6 +308,9 @@ class HomeStatusCard extends StatelessWidget {
       view.transport,
       view.family,
     ].whereType<String>().where((value) => value.isNotEmpty).join(' · ');
+    final testWarning = view.warning?.startsWith('TEST BUILD ONLY:') == true
+        ? view.warning
+        : null;
     Widget value(String text, {Color? color}) => Text(
       text,
       textAlign: TextAlign.end,
@@ -373,6 +394,30 @@ class HomeStatusCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           ScenarioHomeLink(controller: controller, compact: true),
+          if (testWarning != null)
+            Padding(
+              key: const ValueKey('ios-device-test-warning'),
+              padding: const EdgeInsets.only(bottom: UsqueSpace.s),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(
+                    LucideIcons.triangleAlert,
+                    size: 18,
+                    color: statusToneColor(context, StatusTone.warning),
+                  ),
+                  const SizedBox(width: UsqueSpace.xs),
+                  Expanded(
+                    child: Text(
+                      testWarning,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: statusToneColor(context, StatusTone.warning),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
           for (var i = 0; i < rows.length; i++) ...[
             if (i > 0) const SizedBox(height: UsqueSpace.m),
             rows[i],
