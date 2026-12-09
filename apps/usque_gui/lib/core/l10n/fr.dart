@@ -14,9 +14,9 @@ const Map<String, String> kFrCatalog = <String, String>{
   'disable_quic': "Désactiver QUIC",
   'disable_quic_managed': 'Géré automatiquement par cette connexion',
   'disable_quic_help':
-      "Bloque le trafic UDP 443 transmis par usque-ios, principalement QUIC, pour que les applications repassent en TCP. Le trafic direct et la connexion propre d’usque-ios ne sont pas concernés. Prend effet immédiatement.",
+      "Bloque le trafic UDP 443 transmis par Usque-ios, principalement QUIC, pour que les applications repassent en TCP. Le trafic direct et la connexion propre d’Usque-ios ne sont pas concernés. Prend effet immédiatement.",
   'disable_quic_unsupported':
-      'Le blocage de QUIC est indisponible pour le moment. Redémarrez usque-ios ; s’il reste indisponible, recherchez une mise à jour dans Paramètres.',
+      'Le blocage de QUIC est indisponible pour le moment. Redémarrez Usque-ios ; s’il reste indisponible, recherchez une mise à jour dans Paramètres.',
   'technical_details': 'Détails techniques',
   'diag_skip_disconnected': 'Connectez-vous pour effectuer cette vérification.',
   'diag_skip_disabled': 'Cette fonction est désactivée.',
@@ -26,8 +26,8 @@ const Map<String, String> kFrCatalog = <String, String>{
       'Utilisez la connexion, puis relancez cette vérification.',
   'diag_skip_deep':
       'Sélectionnez le mode approfondi pour effectuer cette vérification.',
-  'app_loading': "Chargement d’usque-ios",
-  'app_name': 'usque-ios',
+  'app_loading': "Chargement d’Usque-ios",
+  'app_name': 'Usque-ios',
   'diag_fail_L4_SESSION_UNAVAILABLE': 'Session L4 indisponible',
   'diag_fail_L4_PROTOCOL_ERROR': 'Erreur de protocole L4',
   'diag_fail_L4_CONNECT_REJECTED': 'L4 CONNECT refusé',
@@ -38,14 +38,14 @@ const Map<String, String> kFrCatalog = <String, String>{
   'window_maximize': 'Agrandir',
   'window_restore': 'Restaurer la taille de la fenêtre',
   'window_close': 'Fermer',
-  'tray_open': 'Ouvrir usque-ios',
+  'tray_open': 'Ouvrir Usque-ios',
   'tray_connect_profile': 'Connecter le compte actuel',
   'tray_disconnect_profile': 'Déconnecter le compte actuel',
   'tray_disconnect_exit': 'Déconnecter et quitter',
   'notice_connection_interrupted':
-      'La connexion a été interrompue. usque-ios tente de la rétablir.',
+      'La connexion a été interrompue. Usque-ios tente de la rétablir.',
   'notice_connection_failed':
-      'usque-ios n’a pas pu maintenir la connexion. Ouvrez usque-ios pour en savoir plus.',
+      'Usque-ios n’a pas pu maintenir la connexion. Ouvrez Usque-ios pour en savoir plus.',
   'notice_connection_restored': 'La connexion a été rétablie.',
   'notice_kill_switch_blocking':
       'Le Kill Switch bloque le trafic réseau jusqu’au rétablissement de la connexion ou à votre déconnexion.',
@@ -89,7 +89,7 @@ const Map<String, String> kFrCatalog = <String, String>{
   'not_available': 'Non disponible',
   'location_disconnected': 'En attente de connexion',
   'engine_unavailable':
-      'Le service de connexion n’a pas démarré. Quittez complètement usque-ios puis rouvrez-le. Si le problème persiste, ouvrez Diagnostics.',
+      'Le service de connexion n’a pas démarré. Quittez complètement Usque-ios puis rouvrez-le. Si le problème persiste, ouvrez Diagnostics.',
   'dismiss': 'Ignorer',
   'new_profile': 'Ajouter un compte',
   'profile_name': 'Nom du compte',
@@ -112,7 +112,7 @@ const Map<String, String> kFrCatalog = <String, String>{
   'zero_trust_browser_failed':
       'Le navigateur du système n’a pas pu être ouvert.',
   'zero_trust_manual_callback':
-      'Après connexion, revenez à usque-ios. Si le résultat n’arrive pas automatiquement, copiez le lien de la page de connexion servant à ouvrir WARP et collez-le en entier ci-dessous.',
+      'Après connexion, revenez à Usque-ios. Si le résultat n’arrive pas automatiquement, copiez le lien de la page de connexion servant à ouvrir WARP et collez-le en entier ci-dessous.',
   'zero_trust_callback_received':
       'Connexion reçue. Continuez pour terminer la configuration du compte.',
   'zero_trust_callback': 'Lien de retour après connexion',
@@ -144,7 +144,7 @@ const Map<String, String> kFrCatalog = <String, String>{
   "zero_trust_endpoint_risk_locked":
       "Confirmez les risques avant de modifier ces adresses.",
   "zero_trust_endpoint_unsupported":
-      "Mettez usque-ios à jour pour modifier les points de terminaison Zero Trust.",
+      "Mettez Usque-ios à jour pour modifier les points de terminaison Zero Trust.",
   "zero_trust_reauth_endpoints":
       "Une nouvelle connexion rétablit les adresses enregistrées et supprime vos adresses personnalisées.",
   'experimental': 'Expérimental',
@@ -162,7 +162,7 @@ const Map<String, String> kFrCatalog = <String, String>{
   'delete': 'Supprimer',
   'delete_profile': 'Supprimer le compte ?',
   'delete_profile_body':
-      "Supprimer ce compte et ses informations de connexion WARP de cet appareil ? Si une clé de licence est associée, usque-ios tentera aussi de la dissocier.",
+      "Supprimer ce compte et ses informations de connexion WARP de cet appareil ? Si une clé de licence est associée, Usque-ios tentera aussi de la dissocier.",
   'delete_zero_trust_profile_body':
       'Le compte et ses informations de connexion seront supprimés de cet appareil. Demandez aussi à l’administrateur de retirer l’appareil du tableau de bord Zero Trust de l’organisation.',
   'license_not_applicable': 'Compte d’organisation · Expérimental',
@@ -215,7 +215,7 @@ const Map<String, String> kFrCatalog = <String, String>{
       'Le mot de passe est défini. Saisissez-en un nouveau pour le remplacer.',
   'proxy_auth_clear': 'Supprimer la protection par mot de passe',
   'general': 'Général',
-  'start_on_boot': 'Démarrer usque-ios à l’ouverture de session',
+  'start_on_boot': 'Démarrer Usque-ios à l’ouverture de session',
   'close_to_tray': 'Fermer la fenêtre dans la zone de notification',
   'add_quick_settings_tile': 'Ajouter une tuile Paramètres rapides',
   'theme': 'Thème',
@@ -252,7 +252,7 @@ const Map<String, String> kFrCatalog = <String, String>{
   'already_latest': 'Cette installation est déjà à jour.',
   'open_release': 'Ouvrir la page de version',
   'update_startup_description':
-      'Rechercher les mises à jour au démarrage d’usque-ios.',
+      'Rechercher les mises à jour au démarrage d’Usque-ios.',
   'update_checking': 'Recherche d’une mise à jour…',
   'update_downloading': 'Téléchargement de la mise à jour…',
   'update_verifying': 'Vérification du paquet de mise à jour…',
@@ -292,7 +292,7 @@ const Map<String, String> kFrCatalog = <String, String>{
       'Choisit le point de terminaison disponible le plus rapide pour ce compte. Les adresses modifiées sont enregistrées uniquement en mode Personnalisée.',
   'endpoint_custom_help': 'Utilise les adresses IPv4 et IPv6 ci-dessous.',
   'endpoint_unsupported':
-      'Mettez usque-ios à jour pour choisir automatiquement un point de terminaison.',
+      'Mettez Usque-ios à jour pour choisir automatiquement un point de terminaison.',
   'endpoint_ipv4': 'Point de terminaison IPv4',
   'endpoint_ipv6': 'Point de terminaison IPv6',
   'sni': 'SNI',
@@ -320,9 +320,9 @@ const Map<String, String> kFrCatalog = <String, String>{
   'kill_switch_help_android':
       'Bloque le trafic à la connexion, reconnexion ou en cas de panne. Uniquement si le service VPN est actif.',
   'start_on_boot_android':
-      'Démarrer usque-ios après le redémarrage de l’appareil. Pour vous connecter automatiquement, activez aussi « Connecter automatiquement le compte actuel au démarrage ».',
+      'Démarrer Usque-ios après le redémarrage de l’appareil. Pour vous connecter automatiquement, activez aussi « Connecter automatiquement le compte actuel au démarrage ».',
   'add_quick_settings_tile_help':
-      'Ajoutez la tuile usque-ios sur Android 13 ou version ultérieure. Sur les versions plus anciennes, ajoutez-la manuellement depuis les Paramètres rapides.',
+      'Ajoutez la tuile Usque-ios sur Android 13 ou version ultérieure. Sur les versions plus anciennes, ajoutez-la manuellement depuis les Paramètres rapides.',
   'always_on_vpn': 'Ouvrir les paramètres « VPN permanent »',
   'always_on_vpn_help':
       'Activez « VPN permanent » et « Bloquer les connexions sans VPN » pour une protection contre les fuites après l’arrêt forcé de l’application.',
@@ -363,7 +363,7 @@ const Map<String, String> kFrCatalog = <String, String>{
       'Vérifiez les problèmes de connexion, exportez les journaux et gérez les données locales.',
   'engine_status': 'Informations de connexion',
   'version': 'Version',
-  'app_version': 'usque-ios 0.3.5',
+  'app_version': 'Usque-ios 0.3.5',
   'logs': 'Journaux locaux',
   'export_diagnostics': 'Exporter l’archive de diagnostic',
   'diagnostics_saved': 'Archive de diagnostic enregistrée dans',
@@ -373,22 +373,22 @@ const Map<String, String> kFrCatalog = <String, String>{
   'clear_all_data_help':
       'Déconnecte et supprime définitivement de cet appareil tous les comptes, informations de connexion WARP, paramètres, caches et diagnostics.',
   'clear_all_data_confirm':
-      'Cette action est irréversible. usque-ios se déconnectera, supprimera tous les comptes et informations de connexion, puis reviendra à la configuration initiale.',
+      'Cette action est irréversible. Usque-ios se déconnectera, supprimera tous les comptes et informations de connexion, puis reviendra à la configuration initiale.',
   'clear_all_data_complete':
-      'Toutes les données locales usque-ios ont été effacées.',
+      'Toutes les données locales Usque-ios ont été effacées.',
   'unofficial':
       'Client non officiel compatible avec les services Cloudflare® WARP®. Ni affilié à Cloudflare, Inc., ni parrainé ou approuvé par cette société.',
   'trademark_attribution':
       'Cloudflare et WARP sont des marques commerciales et/ou des marques déposées de Cloudflare, Inc. aux États-Unis et dans d’autres juridictions.',
-  'welcome_title': 'Bienvenue dans usque-ios',
+  'welcome_title': 'Bienvenue dans Usque-ios',
   'setup_progress': 'Étape {current} sur {total}',
   'get_started': 'Commencer',
   'permissions_title': 'Autorisations système',
   'permissions_body':
-      'usque-ios a besoin d’une autorisation pour faire passer le trafic des applications par le VPN. Selon le mode choisi, il configure aussi le DNS, les routes réseau, la protection du pare-feu ou le proxy système.',
+      'Usque-ios a besoin d’une autorisation pour faire passer le trafic des applications par le VPN. Selon le mode choisi, il configure aussi le DNS, les routes réseau, la protection du pare-feu ou le proxy système.',
   'terms_title': 'Conditions Cloudflare',
   'terms_body':
-      'usque-ios est un client indépendant. L’utilisation de WARP personnel ou de l’inscription expérimentale Zero Trust reste soumise aux conditions et à la politique de confidentialité de Cloudflare.',
+      'Usque-ios est un client indépendant. L’utilisation de WARP personnel ou de l’inscription expérimentale Zero Trust reste soumise aux conditions et à la politique de confidentialité de Cloudflare.',
   'terms_accept': 'Je comprends et j’accepte ces conditions.',
   'identity_title': 'Configurer un compte WARP personnel',
   'register_new': 'Créer un compte WARP gratuit',
@@ -412,13 +412,13 @@ const Map<String, String> kFrCatalog = <String, String>{
   'bypass_targets_hint':
       'Un CIDR, une IP ou un domaine par ligne. Tous les sous-domaines sont inclus. Les applications utilisant leur propre DNS chiffré sont reconnues uniquement par IP.',
   'bypass_unsupported':
-      'Cette version d’usque-ios ne prend pas en charge les destinations de contournement personnalisées. Recherchez une mise à jour dans Paramètres.',
+      'Cette version d’Usque-ios ne prend pas en charge les destinations de contournement personnalisées. Recherchez une mise à jour dans Paramètres.',
   'bypass_limit': '256 règles IP et 256 domaines maximum.',
   'bypass_line_error': 'Ligne {line} : {reason}',
   'bypass_summary':
       '{countries} régions · {targets} destinations personnalisées',
   'geo_direct_help':
-      'Le trafic correspondant à ces pays ou régions contourne le VPN/TUN usque-ios ainsi que les proxys locaux HTTP et SOCKS5. Le fournisseur DNS du réseau actuel peut voir les domaines demandés. Les applications utilisant un DNS chiffré sont reconnues uniquement par adresse IP.',
+      'Le trafic correspondant à ces pays ou régions contourne le VPN/TUN Usque-ios ainsi que les proxys locaux HTTP et SOCKS5. Le fournisseur DNS du réseau actuel peut voir les domaines demandés. Les applications utilisant un DNS chiffré sont reconnues uniquement par adresse IP.',
   'geo_update_all': 'Mettre à jour les données géographiques',
   'geo_last_updated': 'Dernière mise à jour réussie : {current}',
   'geo_never_updated': 'Pas encore mis à jour',
@@ -551,11 +551,11 @@ const Map<String, String> kFrCatalog = <String, String>{
   'diag_check_tunnel_ipv6_egress': 'Sortie IPv6',
   'diag_check_protection_kill_switch': 'État du Kill Switch',
   'diag_check_protection_dns_path': 'Chemin DNS',
-  'diag_check_protection_route_ownership': 'Routes réseau gérées par usque-ios',
+  'diag_check_protection_route_ownership': 'Routes réseau gérées par Usque-ios',
   'diag_check_protection_recovery_journal': 'Journal de récupération',
-  'diag_fail_ENGINE_UNAVAILABLE': 'Service de connexion usque-ios indisponible',
+  'diag_fail_ENGINE_UNAVAILABLE': 'Service de connexion Usque-ios indisponible',
   'diag_fail_AGENT_UNREACHABLE':
-      'Impossible de joindre le service réseau système d’usque-ios',
+      'Impossible de joindre le service réseau système d’Usque-ios',
   'diag_fail_VPN_SERVICE_UNAVAILABLE': 'Service VPN indisponible',
   'diag_fail_PROXY_PORT_IN_USE': 'Port proxy occupé',
   'diag_fail_PHYSICAL_IPV4_UNAVAILABLE': 'IPv4 physique indisponible',
@@ -595,7 +595,7 @@ const Map<String, String> kFrCatalog = <String, String>{
   'diag_fail_ROUTE_RESTORE_INCOMPLETE': 'Restauration des routes incomplète',
   'diag_fail_DNS_RESTORE_INCOMPLETE': 'Restauration DNS incomplète',
   'diag_fail_SYSTEM_PROXY_STALE':
-      'État du proxy système d’usque-ios non nettoyé',
+      'État du proxy système d’Usque-ios non nettoyé',
   'diag_fail_PLATFORM_RECOVERY_PENDING':
       'Paramètres réseau système pas encore restaurés',
   'diag_fail_PACKET_SEND_FAILED': 'Échec d’envoi de paquet',
@@ -612,7 +612,7 @@ const Map<String, String> kFrCatalog = <String, String>{
   'diag_fix_try_http2':
       'Dans Paramètres → Paramètres réseau avancés, choisissez HTTP/2, appliquez les modifications puis réessayez de vous connecter.',
   'diag_fix_check_physical_network':
-      'Vérifiez que le Wi-Fi ou le réseau mobile fonctionne sans usque-ios, puis réessayez de vous connecter.',
+      'Vérifiez que le Wi-Fi ou le réseau mobile fonctionne sans Usque-ios, puis réessayez de vous connecter.',
   'diag_fix_refresh_or_replace_identity':
       'Dans Comptes, choisissez Configurer le compte WARP. Reconnectez-vous ou créez un compte WARP, puis rétablissez la connexion.',
   'diag_fix_replace_identity':
@@ -620,7 +620,7 @@ const Map<String, String> kFrCatalog = <String, String>{
   'diag_fix_review_configuration':
       'Dans Paramètres → Paramètres réseau avancés, corrigez les champs signalés puis appliquez les modifications.',
   'diag_fix_restore_platform_state':
-      'Quittez complètement usque-ios, rouvrez-le, puis réessayez. Si le problème persiste, ouvrez Diagnostics et exportez une archive de diagnostic pour obtenir de l’aide.',
+      'Quittez complètement Usque-ios, rouvrez-le, puis réessayez. Si le problème persiste, ouvrez Diagnostics et exportez une archive de diagnostic pour obtenir de l’aide.',
   'diag_fix_resolve_dependency':
       'Résolvez d’abord les contrôles en échec dans la liste, puis relancez le diagnostic.',
   'diag_fix_run_deep_diagnostics':
@@ -630,7 +630,7 @@ const Map<String, String> kFrCatalog = <String, String>{
   'diag_fix_inspect_platform_state':
       'Dans Diagnostics, consultez les contrôles de Protection système. S’ils échouent encore, exportez une archive de diagnostic pour obtenir de l’aide.',
   'diag_fix_generate_tunnel_traffic':
-      'Ouvrez une page web via usque-ios, puis relancez ce contrôle.',
+      'Ouvrez une page web via Usque-ios, puis relancez ce contrôle.',
   'diag_fix_export_diagnostics':
       'Exportez une archive de diagnostic et envoyez-la à l’assistance. Les données sensibles sont supprimées.',
   'diag_fix_retry': 'Réessayez sous peu.',

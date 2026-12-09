@@ -1,7 +1,7 @@
 const kMacDesktopAr = <String, String>{
   "macos_keychain_locked": "اتصل لفتح قفل هذا الحساب في سلسلة المفاتيح.",
   "macos_keychain_permission":
-      "بانتظار الإذن بالوصول إلى الحساب. انقر على «اتصال» للمحاولة مجددًا واسمح لـ usque-ios بقراءة الحساب من سلسلة مفاتيح تسجيل الدخول.",
+      "بانتظار الإذن بالوصول إلى الحساب. انقر على «اتصال» للمحاولة مجددًا واسمح لـ Usque-ios بقراءة الحساب من سلسلة مفاتيح تسجيل الدخول.",
   "macos_service_title": "خدمة macOS في الخلفية",
   "macos_service_admin_hint":
       "يتطلب إصلاح الخدمة أو استعادة الشبكة أو إزالة الخدمة موافقة مسؤول النظام.",
@@ -9,15 +9,15 @@ const kMacDesktopAr = <String, String>{
   "macos_service_incompatible": "الخدمة غير متاحة أو غير متوافقة",
   "macos_service_installed": "مثبّتة",
   "macos_service_install_hint":
-      "تستخدم واجهة TUN ووكيل النظام هذه الخدمة. وافق على التثبيت بصلاحيات المسؤول. سيُفتح usque-ios مجددًا تلقائيًا عند اكتمال التثبيت.",
+      "تستخدم واجهة TUN ووكيل النظام هذه الخدمة. وافق على التثبيت بصلاحيات المسؤول. سيُفتح Usque-ios مجددًا تلقائيًا عند اكتمال التثبيت.",
   "macos_service_refresh": "تحديث حالة الخدمة",
   "macos_service_more": "إجراءات أخرى للخدمة",
   "macos_service_status_failed":
       "تعذّرت قراءة حالة الخدمة. حدّث الحالة للمحاولة مجددًا.",
   "macos_service_relaunch_failed":
-      "تم تثبيت الخدمة. تحقق من استعادة الشبكة، ثم أنهِ usque-ios وافتحه مجددًا.",
+      "تم تثبيت الخدمة. تحقق من استعادة الشبكة، ثم أنهِ Usque-ios وافتحه مجددًا.",
   "macos_service_helper_missing":
-      "أعد تثبيت usque-ios من حزمة تتضمن أداة تثبيت الخدمة.",
+      "أعد تثبيت Usque-ios من حزمة تتضمن أداة تثبيت الخدمة.",
   "macos_service_version": "الإصدار",
   "macos_service_protected": "لا تزال حماية الشبكة مفعّلة.",
   "macos_service_recovery": "لم تكتمل استعادة الشبكة.",
@@ -26,16 +26,16 @@ const kMacDesktopAr = <String, String>{
       "تنتظر شبكة VPN الخاصة بالنظام في هذا الإصدار اكتمال اختبارها على هذه المنصة.",
   "macos_service_preflight": "لم تجتز الشبكة الفحص الأولي.",
   "macos_service_failed": "لم يكتمل الإجراء. يمكنك المحاولة مجددًا.",
-  "macos_service_restart": "أعد فتح usque-ios لتطبيق التغيير على الخدمة.",
+  "macos_service_restart": "أعد فتح Usque-ios لتطبيق التغيير على الخدمة.",
   "macos_service_disconnect": "اقطع الاتصال قبل إجراء صيانة للخدمة.",
   "macos_service_repair": "إصلاح أو تحديث",
   "macos_service_install": "السماح والتثبيت",
   "macos_service_restore": "استعادة الشبكة",
   "macos_service_uninstall": "إزالة الخدمة",
   "macos_install_required":
-      "اسحب usque-ios إلى مجلد «التطبيقات»، ثم افتح تلك النسخة وحاول مجددًا.",
+      "اسحب Usque-ios إلى مجلد «التطبيقات»، ثم افتح تلك النسخة وحاول مجددًا.",
   "macos_login_approval":
-      "اسمح بتشغيل usque-ios من إعدادات النظام ← عام ← عناصر تسجيل الدخول، ثم حاول مجددًا.",
+      "اسمح بتشغيل Usque-ios من إعدادات النظام ← عام ← عناصر تسجيل الدخول، ثم حاول مجددًا.",
   "macos_login_failed":
       "تعذّر على macOS تغيير عنصر تسجيل الدخول. راجع عناصر تسجيل الدخول في إعدادات النظام وحاول مجددًا.",
   "macos_proxy_agent_required":

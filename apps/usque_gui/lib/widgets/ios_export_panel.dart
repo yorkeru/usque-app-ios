@@ -28,8 +28,8 @@ class IosExportText {
   String get vpnUnavailableTitle =>
       t('此版本不能直接开启 VPN', 'VPN is not available in this build');
   String get vpnUnavailableBody => t(
-    '当前签名（例如 SideStore 免费 Apple ID）没有网络扩展权限，usque-ios 无法自己建立 VPN。连接开关已停用。请用下方的导出功能，把配置导入 Stash、Shadowrocket、Hiddify 或 WireGuard。',
-    'This signature (for example SideStore with a free Apple ID) has no Network Extension permission, so usque-ios cannot start a VPN itself. The connect switch is turned off. Use the exports below to import a configuration into Stash, Shadowrocket, Hiddify or WireGuard.',
+    '当前签名（例如 SideStore 免费 Apple ID）没有网络扩展权限，Usque-ios 无法自己建立 VPN。连接开关已停用。请用下方的导出功能，把配置导入 Stash、Shadowrocket、Hiddify 或 WireGuard。',
+    'This signature (for example SideStore with a free Apple ID) has no Network Extension permission, so Usque-ios cannot start a VPN itself. The connect switch is turned off. Use the exports below to import a configuration into Stash, Shadowrocket, Hiddify or WireGuard.',
   );
   String get followsSettings => t(
     'MASQUE 导出会使用当前设置：端点、端口、SNI、MTU、DNS、HTTP/3 或 HTTP/2、IP 策略。',
@@ -78,6 +78,32 @@ class IosExportText {
     'Not supported by WireGuard and not applied: SNI, HTTP/3 or HTTP/2, the MASQUE endpoint IPs (WireGuard uses WARP’s own WireGuard endpoint), connect URI and other MASQUE options.',
   );
   String get wireguardAction => t('生成并分享 .conf', 'Generate and share .conf');
+
+  /// Advanced settings in export-only mode.
+  String get advancedNote => t(
+    '当前签名不能开启 VPN，应用修改只会保存设置，不会重启连接。导出会使用其中的端点、端口、SNI、MTU、WARP DNS、HTTP/3 或 HTTP/2 和 IP 策略；其余选项只对内置 VPN 生效。',
+    'This signature cannot start the VPN, so Apply changes only saves the settings and restarts nothing. Exports use the endpoint, port, SNI, MTU, WARP DNS, HTTP/3 or HTTP/2 and IP policy saved here; the other options only affect the built-in VPN.',
+  );
+
+  /// Settings › Connection in export-only mode, where connect, automatic
+  /// connection and the kill switch are not offered.
+  String get vpnOnlyControlsNote => t(
+    '连接、自动连接和断网保护需要内置 VPN，当前签名无法使用，因此已隐藏。其他设置仍可修改并用于导出。',
+    'Connect, automatic connection and the kill switch need the built-in VPN, which this signature cannot run, so they are hidden. Other settings can still be changed and are used by exports.',
+  );
+
+  /// iOS replacement for upstream's in-app updater.
+  String get releasesTitle => t('测试版下载（GitHub）', 'Test builds on GitHub');
+  String get releasesSubtitle => t(
+    '在 GitHub Releases 查看 Usque-ios 的新测试版，下载 IPA 后自行签名安装。',
+    'See new Usque-ios test builds on GitHub Releases. Download the IPA and sign it yourself.',
+  );
+
+  /// Diagnostics on iOS, where connection checks cannot run.
+  String get diagnosticsNote => t(
+    'iOS 版本不能运行连接检查。可以导出一份本机诊断报告（不含账号、密钥和日志）。',
+    'Connection checks cannot run on iOS. You can save a local diagnostic report (no accounts, keys or logs).',
+  );
   String get failed => t(
     '导出失败，请检查设置和网络后重试。',
     'Export failed. Check the settings and the network, then try again.',

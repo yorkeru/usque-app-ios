@@ -1,7 +1,7 @@
 const kMacDesktopPt = <String, String>{
   "macos_keychain_locked": "Conecte-se para desbloquear esta conta nas Chaves.",
   "macos_keychain_permission":
-      "O acesso à conta está pendente. Clique em “Conectar” para tentar novamente e permita que o usque-ios leia a conta nas suas chaves de início de sessão.",
+      "O acesso à conta está pendente. Clique em “Conectar” para tentar novamente e permita que o Usque-ios leia a conta nas suas chaves de início de sessão.",
   "macos_service_title": "Serviço em segundo plano do macOS",
   "macos_service_admin_hint":
       "É preciso ter autorização de administrador para reparar o serviço, restaurar a rede ou desinstalar o serviço.",
@@ -9,15 +9,15 @@ const kMacDesktopPt = <String, String>{
   "macos_service_incompatible": "Serviço indisponível ou incompatível",
   "macos_service_installed": "Instalado",
   "macos_service_install_hint":
-      "O TUN e o proxy do sistema usam este serviço. Autorize a instalação como administrador. O usque-ios será reaberto automaticamente quando ela terminar.",
+      "O TUN e o proxy do sistema usam este serviço. Autorize a instalação como administrador. O Usque-ios será reaberto automaticamente quando ela terminar.",
   "macos_service_refresh": "Atualizar estado do serviço",
   "macos_service_more": "Mais ações do serviço",
   "macos_service_status_failed":
       "Não foi possível ler o estado do serviço. Atualize para tentar novamente.",
   "macos_service_relaunch_failed":
-      "Serviço instalado. Verifique a recuperação da rede, encerre o usque-ios e abra-o novamente.",
+      "Serviço instalado. Verifique a recuperação da rede, encerre o Usque-ios e abra-o novamente.",
   "macos_service_helper_missing":
-      "Reinstale o usque-ios usando um pacote que inclua o instalador do serviço.",
+      "Reinstale o Usque-ios usando um pacote que inclua o instalador do serviço.",
   "macos_service_version": "Versão",
   "macos_service_protected": "A proteção da rede continua ativa.",
   "macos_service_recovery": "A recuperação da rede está incompleta.",
@@ -29,7 +29,7 @@ const kMacDesktopPt = <String, String>{
   "macos_service_failed":
       "A operação não foi concluída. Você pode tentar novamente.",
   "macos_service_restart":
-      "Reabra o usque-ios para aplicar a alteração no serviço.",
+      "Reabra o Usque-ios para aplicar a alteração no serviço.",
   "macos_service_disconnect":
       "Desconecte antes de fazer a manutenção do serviço.",
   "macos_service_repair": "Reparar / atualizar",
@@ -37,9 +37,9 @@ const kMacDesktopPt = <String, String>{
   "macos_service_restore": "Restaurar rede",
   "macos_service_uninstall": "Desinstalar serviço",
   "macos_install_required":
-      "Arraste o usque-ios para Aplicativos, abra essa cópia e tente novamente.",
+      "Arraste o Usque-ios para Aplicativos, abra essa cópia e tente novamente.",
   "macos_login_approval":
-      "Permita o usque-ios em Ajustes do Sistema → Geral → Itens de Início e tente novamente.",
+      "Permita o Usque-ios em Ajustes do Sistema → Geral → Itens de Início e tente novamente.",
   "macos_login_failed":
       "O macOS não conseguiu alterar o item de início. Verifique os Itens de Início nos Ajustes do Sistema e tente novamente.",
   "macos_proxy_agent_required":

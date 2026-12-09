@@ -211,7 +211,7 @@ final class IOSEngineControlPlane: NSObject, FlutterPlugin, FlutterStreamHandler
     }
     let timestamp = Int(Date().timeIntervalSince1970 * 1000)
     let url = FileManager.default.temporaryDirectory
-      .appendingPathComponent("usque-ios-diagnostics-\(timestamp).json")
+      .appendingPathComponent("Usque-ios-diagnostics-\(timestamp).json")
     do {
       try data.write(to: url, options: .atomic)
     } catch {
@@ -337,13 +337,13 @@ final class IOSEngineControlPlane: NSObject, FlutterPlugin, FlutterStreamHandler
     switch kindName {
     case "stash":
       kind = 1
-      fileName = "usque-ios-stash.yaml"
+      fileName = "Usque-ios-stash.yaml"
     case "shadowrocket":
       kind = 2
-      fileName = "usque-ios-shadowrocket.txt"
+      fileName = "Usque-ios-shadowrocket.txt"
     case "hiddify":
       kind = 3
-      fileName = "usque-ios-hiddify.txt"
+      fileName = "Usque-ios-hiddify.txt"
     default:
       result(FlutterError(code: "EXPORT_REQUEST_INVALID", message: "The export request is invalid.", details: nil))
       return
@@ -554,6 +554,13 @@ final class IOSEngineControlPlane: NSObject, FlutterPlugin, FlutterStreamHandler
   ]
 
   private func snapshot(_ completion: @escaping (Any) -> Void) {
+    // Without a runnable Packet Tunnel (for example a free Apple ID through
+    // SideStore) NETunnelProviderManager cannot be read, so report an idle
+    // tunnel instead of a status error on every poll.
+    guard IOSVPNControlPlane.runtimeActivationAllowed else {
+      completion(Self.engineSnapshot(from: ["status": "disconnected"] as [String: Any]))
+      return
+    }
     IOSVPNControlPlane().status { value in
       DispatchQueue.main.async {
         if let error = value as? FlutterError {

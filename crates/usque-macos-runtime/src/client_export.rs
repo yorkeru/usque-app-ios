@@ -12,7 +12,7 @@ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use zeroize::Zeroizing;
 
 /// Default display name for exported nodes.
-pub const EXPORT_NODE_NAME: &str = "usque-ios WARP MASQUE";
+pub const EXPORT_NODE_NAME: &str = "Usque-ios WARP MASQUE";
 const MAX_PROFILE_BYTES: usize = 64 * 1024;
 const MAX_IDENTITY_BYTES: usize = 32 * 1024;
 /// WARP WireGuard UDP ports that are also MASQUE ports. Only these carry
@@ -337,7 +337,7 @@ fn stash_yaml(
         .collect::<Vec<_>>()
         .join(", ");
     let mut yaml = Zeroizing::new(String::with_capacity(2048));
-    yaml.push_str("# usque-ios export for Stash (iOS/tvOS 3.6+, macOS 4.3+).\n");
+    yaml.push_str("# Usque-ios export for Stash (iOS/tvOS 3.6+, macOS 4.3+).\n");
     yaml.push_str("# Follows the app's endpoint, port, SNI, MTU, DNS, transport and IP policy.\n");
     yaml.push_str("# Contains a private key. Do not share this file.\n");
     yaml.push_str("# To merge into an existing profile, copy the item under `proxies`.\n");
@@ -489,7 +489,7 @@ pub fn adapt_wireguard_config(
         .contains(&settings.port)
         .then_some(settings.port);
     let mut output = Zeroizing::new(String::with_capacity(configuration.len() + 256));
-    output.push_str("# usque-ios WireGuard export (separate WARP WireGuard device).\n");
+    output.push_str("# Usque-ios WireGuard export (separate WARP WireGuard device).\n");
     output.push_str(
         "# Applied from the app: MTU, DNS, IPv4-only policy, endpoint port 500/1701/2408/4500.\n",
     );

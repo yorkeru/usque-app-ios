@@ -61,7 +61,7 @@ const kProtonFr = <String, String>{
   'result_unconfirmed':
       'Le résultat de la configuration de Proton n’est pas confirmé. Actualisez l’état pour continuer ou annulez la configuration en cours avant de recommencer.',
   'unavailable':
-      'Proton VPN n’est pas disponible dans cette version d’usque-ios.',
+      'Proton VPN n’est pas disponible dans cette version d’Usque-ios.',
   'bad_credentials':
       'Vérifiez votre nom d’utilisateur Proton, votre mot de passe ou votre code d’authentification.',
   'rate_limited':

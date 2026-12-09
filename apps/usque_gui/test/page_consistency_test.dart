@@ -317,7 +317,7 @@ void main() {
     await tester.tap(about);
     await tester.pumpAndSettle();
     expect(find.byType(AboutScreen), findsOneWidget);
-    expect(find.text('About usque-ios'), findsWidgets);
+    expect(find.text('About Usque-ios'), findsWidgets);
     expect(find.text(app.strings.get('app_version')), findsOneWidget);
     expect(find.text(app.strings.get('unofficial')), findsOneWidget);
     expect(find.text(app.strings.get('trademark_attribution')), findsOneWidget);

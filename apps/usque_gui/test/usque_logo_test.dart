@@ -48,11 +48,11 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           theme: UsqueTheme.light(),
-          home: const UsqueLogo(size: 40, semanticLabel: 'usque-ios'),
+          home: const UsqueLogo(size: 40, semanticLabel: 'Usque-ios'),
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.bySemanticsLabel('usque-ios'), findsOneWidget);
+      expect(find.bySemanticsLabel('Usque-ios'), findsOneWidget);
     } finally {
       semantics.dispose();
     }

@@ -1,20 +1,20 @@
 const kMacDesktopKo = <String, String>{
   "macos_keychain_locked": "연결하면 키체인에 저장된 이 계정의 잠금을 해제할 수 있습니다.",
   "macos_keychain_permission":
-      "계정 접근 승인을 기다리고 있습니다. ‘연결’을 눌러 다시 시도하고 usque-ios가 로그인 키체인에서 이 계정을 읽도록 허용하세요.",
+      "계정 접근 승인을 기다리고 있습니다. ‘연결’을 눌러 다시 시도하고 Usque-ios가 로그인 키체인에서 이 계정을 읽도록 허용하세요.",
   "macos_service_title": "macOS 백그라운드 서비스",
   "macos_service_admin_hint": "서비스 복구, 네트워크 복원 또는 서비스 제거에는 관리자 승인이 필요합니다.",
   "macos_service_missing": "설치되지 않음",
   "macos_service_incompatible": "서비스를 사용할 수 없거나 버전이 호환되지 않음",
   "macos_service_installed": "설치됨",
   "macos_service_install_hint":
-      "TUN과 시스템 프록시가 이 서비스를 사용합니다. 관리자 권한으로 설치를 승인하세요. 설치가 끝나면 usque-ios가 자동으로 다시 열립니다.",
+      "TUN과 시스템 프록시가 이 서비스를 사용합니다. 관리자 권한으로 설치를 승인하세요. 설치가 끝나면 Usque-ios가 자동으로 다시 열립니다.",
   "macos_service_refresh": "서비스 상태 새로 고침",
   "macos_service_more": "기타 서비스 작업",
   "macos_service_status_failed": "서비스 상태를 읽을 수 없습니다. 새로 고쳐 다시 시도하세요.",
   "macos_service_relaunch_failed":
-      "서비스가 설치되었습니다. 네트워크 복원을 확인한 뒤 usque-ios를 종료하고 다시 여세요.",
-  "macos_service_helper_missing": "서비스 설치 프로그램이 포함된 패키지로 usque-ios를 다시 설치하세요.",
+      "서비스가 설치되었습니다. 네트워크 복원을 확인한 뒤 Usque-ios를 종료하고 다시 여세요.",
+  "macos_service_helper_missing": "서비스 설치 프로그램이 포함된 패키지로 Usque-ios를 다시 설치하세요.",
   "macos_service_version": "버전",
   "macos_service_protected": "네트워크 보호가 계속 적용되고 있습니다.",
   "macos_service_recovery": "네트워크 복원이 끝나지 않았습니다.",
@@ -22,15 +22,15 @@ const kMacDesktopKo = <String, String>{
   "macos_service_gated": "이 빌드의 시스템 VPN은 플랫폼 검증을 기다리고 있습니다.",
   "macos_service_preflight": "네트워크 사전 점검을 통과하지 못했습니다.",
   "macos_service_failed": "작업이 완료되지 않았습니다. 다시 시도할 수 있습니다.",
-  "macos_service_restart": "서비스 변경 사항을 적용하려면 usque-ios를 다시 여세요.",
+  "macos_service_restart": "서비스 변경 사항을 적용하려면 Usque-ios를 다시 여세요.",
   "macos_service_disconnect": "서비스를 관리하기 전에 연결을 해제하세요.",
   "macos_service_repair": "복구 / 업데이트",
   "macos_service_install": "승인 및 설치",
   "macos_service_restore": "네트워크 복원",
   "macos_service_uninstall": "서비스 제거",
   "macos_install_required":
-      "usque-ios를 응용 프로그램 폴더로 드래그한 다음 그곳에서 앱을 열고 다시 시도하세요.",
-  "macos_login_approval": "시스템 설정 → 일반 → 로그인 항목에서 usque-ios를 허용한 뒤 다시 시도하세요.",
+      "Usque-ios를 응용 프로그램 폴더로 드래그한 다음 그곳에서 앱을 열고 다시 시도하세요.",
+  "macos_login_approval": "시스템 설정 → 일반 → 로그인 항목에서 Usque-ios를 허용한 뒤 다시 시도하세요.",
   "macos_login_failed":
       "macOS에서 로그인 항목을 변경하지 못했습니다. 시스템 설정의 로그인 항목을 확인하고 다시 시도하세요.",
   "macos_proxy_agent_required":

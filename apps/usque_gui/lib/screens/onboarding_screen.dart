@@ -1012,7 +1012,7 @@ class _BrandPane extends StatelessWidget {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: <Widget>[
                               Text(
-                                'usque-ios',
+                                'Usque-ios',
                                 style: theme.textTheme.displayMedium?.copyWith(
                                   color: theme.colorScheme.onSurface,
                                 ),
@@ -1749,8 +1749,8 @@ class _IosSkipVpnSetup extends StatelessWidget {
       children: <Widget>[
         Text(
           _t(
-            '当前签名无法使用网络扩展，usque-ios 不能自己开启 VPN。可以先跳过，进入主界面导出 Stash、Shadowrocket、Hiddify 或 WireGuard 配置（导出时会按需注册 WARP 身份）。',
-            'This signature cannot use the Network Extension, so usque-ios cannot start a VPN itself. You can skip for now and export configurations for Stash, Shadowrocket, Hiddify or WireGuard from the main screen (a WARP identity is registered when needed).',
+            '当前签名无法使用网络扩展，Usque-ios 不能自己开启 VPN。可以先跳过，进入主界面导出 Stash、Shadowrocket、Hiddify 或 WireGuard 配置（导出时会按需注册 WARP 身份）。',
+            'This signature cannot use the Network Extension, so Usque-ios cannot start a VPN itself. You can skip for now and export configurations for Stash, Shadowrocket, Hiddify or WireGuard from the main screen (a WARP identity is registered when needed).',
           ),
           style: theme.textTheme.bodySmall,
         ),

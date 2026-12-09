@@ -199,7 +199,7 @@ void main() {
     await screen(tester, supported: false);
     expect(tester.widget<TextFormField>(field()).enabled, isFalse);
     expect(
-      find.text('Update usque-ios to configure multiple MASQUE connections.'),
+      find.text('Update Usque-ios to configure multiple MASQUE connections.'),
       findsOneWidget,
     );
   });

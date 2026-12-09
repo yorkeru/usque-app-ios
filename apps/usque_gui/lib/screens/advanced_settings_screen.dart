@@ -13,6 +13,7 @@ import '../widgets/context_help_button.dart';
 import '../widgets/controller_selector.dart';
 import '../widgets/direct_dns_editor.dart';
 import '../widgets/endpoint_fields.dart';
+import '../widgets/ios_export_panel.dart';
 import '../widgets/save_changes_bar.dart';
 import '../widgets/tv_text_input.dart';
 import '../widgets/unsaved_changes_guard.dart';
@@ -422,6 +423,14 @@ class _AdvancedSettingsScreenState extends State<AdvancedSettingsScreen> {
           child: PanelStack(
             spacing: 32,
             children: <Widget>[
+              if (widget.controller.iosExportOnly)
+                WarningBanner(
+                  key: const ValueKey('advanced-ios-export-only-note'),
+                  title: null,
+                  message: IosExportText(
+                    chinese: strings.languageCode == 'zh',
+                  ).advancedNote,
+                ),
               _protectionSection(managedQuic: managedQuic),
               WarningBanner(
                 title: null,
@@ -1210,6 +1219,11 @@ class _AdvancedSettingsScreenState extends State<AdvancedSettingsScreen> {
     }
     final current = widget.controller.activeProfile;
     var reset = current.resetAdvancedDefaults();
+    if (widget.controller.engineCapabilities?.automaticEndpoints == false) {
+      // Engines without automatic endpoint selection (iOS) keep the default
+      // addresses as a custom endpoint, so the reset can still be applied.
+      reset = reset.copyWith(endpointSelection: EndpointSelection.custom);
+    }
     if (_zeroTrustEndpointIpsManaged) {
       final status = widget.controller.identityStatus(current.id);
       final restoreRegistered =

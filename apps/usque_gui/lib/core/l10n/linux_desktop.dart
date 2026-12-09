@@ -8,19 +8,19 @@ const kLinuxDesktopCatalogs = <String, Map<String, String>>{
         "Install systemd, nftables and libsecret-1 using your system package manager, then retry. Your login session also needs a Secret Service keyring.",
     'linux_service_title': 'Background service',
     'linux_service_installed':
-        'Installed. Restart usque-ios after installing or repairing the service.',
+        'Installed. Restart Usque-ios after installing or repairing the service.',
     'linux_service_install_hint':
         'Verify the AppImage signature before approving administrator access. Installing the service enables VPN support but does not connect a VPN.',
     'linux_service_reinstall':
-        'Install or reinstall the matching usque-ios package to restore the background service.',
+        'Install or reinstall the matching Usque-ios package to restore the background service.',
     'linux_service_install': 'Install service',
     'linux_service_repair': 'Repair service',
     'linux_keyring_unavailable':
         'Install or unlock a system keyring that supports Secret Service, then retry. Credentials are never saved in plain text.',
     'linux_output_unavailable':
-        'This option is unavailable in the installed version of usque-ios for Linux.',
+        'This option is unavailable in the installed version of Usque-ios for Linux.',
     'linux_tray_unavailable':
-        'A desktop tray host is unavailable. Closing the window exits usque-ios.',
+        'A desktop tray host is unavailable. Closing the window exits Usque-ios.',
   },
   'zh_CN': {
     'diag_fail_LINUX_PLATFORM_FAILED': "Linux 网络初始化失败，请导出诊断查看失败阶段。",
@@ -28,16 +28,16 @@ const kLinuxDesktopCatalogs = <String, Map<String, String>>{
     'linux_service_dependencies':
         "请使用系统软件包管理器安装 systemd、nftables 和 libsecret-1，然后重试。登录会话还需要支持 Secret Service 的钥匙串。",
     'linux_service_title': '后台服务',
-    'linux_service_installed': '已安装。安装或修复服务后，请重新启动 usque-ios。',
+    'linux_service_installed': '已安装。安装或修复服务后，请重新启动 Usque-ios。',
     'linux_service_install_hint':
         '授予管理员权限前，请验证 AppImage 签名。安装服务可提供 VPN 支持，但不会连接 VPN。',
-    'linux_service_reinstall': '请安装或重新安装匹配版本的 usque-ios 软件包以恢复后台服务。',
+    'linux_service_reinstall': '请安装或重新安装匹配版本的 Usque-ios 软件包以恢复后台服务。',
     'linux_service_install': '安装服务',
     'linux_service_repair': '修复服务',
     'linux_keyring_unavailable':
         '请安装或解锁支持 Secret Service 的系统钥匙串，然后重试。凭据不会以明文保存。',
-    'linux_output_unavailable': '当前安装的 Linux 版 usque-ios 不支持此选项。',
-    'linux_tray_unavailable': '桌面托盘服务不可用。关闭窗口将退出 usque-ios。',
+    'linux_output_unavailable': '当前安装的 Linux 版 Usque-ios 不支持此选项。',
+    'linux_tray_unavailable': '桌面托盘服务不可用。关闭窗口将退出 Usque-ios。',
   },
   'zh_TW': {
     'diag_fail_LINUX_PLATFORM_FAILED': "Linux 網路初始化失敗，請匯出診斷套件以查看失敗階段。",
@@ -45,16 +45,16 @@ const kLinuxDesktopCatalogs = <String, Map<String, String>>{
     'linux_service_dependencies':
         "請使用系統套件管理員安裝 systemd、nftables 和 libsecret-1，然後重試。登入工作階段還需要支援 Secret Service 的鑰匙圈。",
     'linux_service_title': '背景服務',
-    'linux_service_installed': '已安裝。安裝或修復服務後，請重新啟動 usque-ios。',
+    'linux_service_installed': '已安裝。安裝或修復服務後，請重新啟動 Usque-ios。',
     'linux_service_install_hint':
         '授予管理員權限前，請驗證 AppImage 簽章。安裝服務可提供 VPN 支援，但不會連線 VPN。',
-    'linux_service_reinstall': '請安裝或重新安裝相符版本的 usque-ios 套件以還原背景服務。',
+    'linux_service_reinstall': '請安裝或重新安裝相符版本的 Usque-ios 套件以還原背景服務。',
     'linux_service_install': '安裝服務',
     'linux_service_repair': '修復服務',
     'linux_keyring_unavailable':
         '請安裝或解鎖支援 Secret Service 的系統鑰匙圈，然後重試。憑證不會以明文儲存。',
-    'linux_output_unavailable': '目前安裝的 Linux 版 usque-ios 不支援此選項。',
-    'linux_tray_unavailable': '桌面系統匣服務無法使用。關閉視窗將結束 usque-ios。',
+    'linux_output_unavailable': '目前安裝的 Linux 版 Usque-ios 不支援此選項。',
+    'linux_tray_unavailable': '桌面系統匣服務無法使用。關閉視窗將結束 Usque-ios。',
   },
   'zh_HK': {
     'diag_fail_LINUX_PLATFORM_FAILED': "Linux 網絡初始化失敗，請匯出診斷套件以查看失敗階段。",
@@ -62,16 +62,16 @@ const kLinuxDesktopCatalogs = <String, Map<String, String>>{
     'linux_service_dependencies':
         "請使用系統套件管理員安裝 systemd、nftables 和 libsecret-1，然後重試。登入工作階段還需要支援 Secret Service 的鑰匙圈。",
     'linux_service_title': '背景服務',
-    'linux_service_installed': '已安裝。安裝或修復服務後，請重新啟動 usque-ios。',
+    'linux_service_installed': '已安裝。安裝或修復服務後，請重新啟動 Usque-ios。',
     'linux_service_install_hint':
         '授予管理員權限前，請驗證 AppImage 簽署。安裝服務可提供 VPN 支援，但不會連線 VPN。',
-    'linux_service_reinstall': '請安裝或重新安裝相符版本的 usque-ios 套件以還原背景服務。',
+    'linux_service_reinstall': '請安裝或重新安裝相符版本的 Usque-ios 套件以還原背景服務。',
     'linux_service_install': '安裝服務',
     'linux_service_repair': '修復服務',
     'linux_keyring_unavailable':
         '請安裝或解鎖支援 Secret Service 的系統鑰匙圈，然後重試。憑證不會以明文儲存。',
-    'linux_output_unavailable': '目前安裝的 Linux 版 usque-ios 不支援此選項。',
-    'linux_tray_unavailable': '桌面系統匣服務無法使用。關閉視窗將結束 usque-ios。',
+    'linux_output_unavailable': '目前安裝的 Linux 版 Usque-ios 不支援此選項。',
+    'linux_tray_unavailable': '桌面系統匣服務無法使用。關閉視窗將結束 Usque-ios。',
   },
   'ja': {
     'diag_fail_LINUX_PLATFORM_FAILED':
@@ -82,18 +82,18 @@ const kLinuxDesktopCatalogs = <String, Map<String, String>>{
         "システムのパッケージマネージャーで systemd、nftables、libsecret-1 をインストールして再試行してください。ログインセッションには Secret Service 対応のキーリングも必要です。",
     'linux_service_title': 'バックグラウンドサービス',
     'linux_service_installed':
-        'インストール済み。サービスのインストールや修復後は usque-ios を再起動してください。',
+        'インストール済み。サービスのインストールや修復後は Usque-ios を再起動してください。',
     'linux_service_install_hint':
         '管理者権限を許可する前に AppImage の署名を検証してください。サービスのインストールで VPN が利用可能になりますが、VPN には接続しません。',
     'linux_service_reinstall':
-        '対応する usque-ios パッケージをインストールまたは再インストールして、サービスを復元してください。',
+        '対応する Usque-ios パッケージをインストールまたは再インストールして、サービスを復元してください。',
     'linux_service_install': 'サービスをインストール',
     'linux_service_repair': 'サービスを修復',
     'linux_keyring_unavailable':
         'Secret Service 対応のシステムキーリングをインストールするか、ロックを解除して再試行してください。認証情報は平文では保存されません。',
     'linux_output_unavailable':
-        'インストールされている Linux 版 usque-ios では、このオプションは利用できません。',
-    'linux_tray_unavailable': 'デスクトップのトレイが利用できません。ウィンドウを閉じると usque-ios が終了します。',
+        'インストールされている Linux 版 Usque-ios では、このオプションは利用できません。',
+    'linux_tray_unavailable': 'デスクトップのトレイが利用できません。ウィンドウを閉じると Usque-ios が終了します。',
   },
   'ko': {
     'diag_fail_LINUX_PLATFORM_FAILED':
@@ -102,16 +102,16 @@ const kLinuxDesktopCatalogs = <String, Map<String, String>>{
     'linux_service_dependencies':
         "시스템 패키지 관리자로 systemd, nftables, libsecret-1을 설치한 후 다시 시도하세요. 로그인 세션에는 Secret Service 키링도 필요합니다.",
     'linux_service_title': '백그라운드 서비스',
-    'linux_service_installed': '설치됨. 서비스를 설치하거나 복구한 후 usque-ios를 다시 시작하세요.',
+    'linux_service_installed': '설치됨. 서비스를 설치하거나 복구한 후 Usque-ios를 다시 시작하세요.',
     'linux_service_install_hint':
         '관리자 권한을 허용하기 전에 AppImage 서명을 확인하세요. 서비스 설치는 VPN 지원을 활성화하지만 VPN에 연결하지는 않습니다.',
-    'linux_service_reinstall': '일치하는 usque-ios 패키지를 설치하거나 다시 설치하여 서비스를 복원하세요.',
+    'linux_service_reinstall': '일치하는 Usque-ios 패키지를 설치하거나 다시 설치하여 서비스를 복원하세요.',
     'linux_service_install': '서비스 설치',
     'linux_service_repair': '서비스 복구',
     'linux_keyring_unavailable':
         'Secret Service를 지원하는 시스템 키링을 설치하거나 잠금 해제한 후 다시 시도하세요. 자격 증명은 일반 텍스트로 저장되지 않습니다.',
-    'linux_output_unavailable': '설치된 Linux용 usque-ios 버전에서는 이 옵션을 사용할 수 없습니다.',
-    'linux_tray_unavailable': '데스크톱 트레이를 사용할 수 없습니다. 창을 닫으면 usque-ios가 종료됩니다.',
+    'linux_output_unavailable': '설치된 Linux용 Usque-ios 버전에서는 이 옵션을 사용할 수 없습니다.',
+    'linux_tray_unavailable': '데스크톱 트레이를 사용할 수 없습니다. 창을 닫으면 Usque-ios가 종료됩니다.',
   },
   'es': {
     'diag_fail_LINUX_PLATFORM_FAILED':
@@ -122,19 +122,19 @@ const kLinuxDesktopCatalogs = <String, Map<String, String>>{
         "Instala systemd, nftables y libsecret-1 con el gestor de paquetes del sistema y vuelve a intentarlo. Tu sesión también necesita un llavero Secret Service.",
     'linux_service_title': 'Servicio en segundo plano',
     'linux_service_installed':
-        'Instalado. Reinicia usque-ios después de instalar o reparar el servicio.',
+        'Instalado. Reinicia Usque-ios después de instalar o reparar el servicio.',
     'linux_service_install_hint':
         'Verifica la firma de AppImage antes de conceder acceso de administrador. Instalar el servicio habilita VPN, pero no lo conecta.',
     'linux_service_reinstall':
-        'Instala o reinstala el paquete de usque-ios correspondiente para restaurar el servicio.',
+        'Instala o reinstala el paquete de Usque-ios correspondiente para restaurar el servicio.',
     'linux_service_install': 'Instalar servicio',
     'linux_service_repair': 'Reparar servicio',
     'linux_keyring_unavailable':
         'Instala o desbloquea un llavero del sistema compatible con Secret Service y vuelve a intentarlo. Las credenciales nunca se guardan en texto sin cifrar.',
     'linux_output_unavailable':
-        'Esta opción no está disponible en la versión de usque-ios para Linux instalada.',
+        'Esta opción no está disponible en la versión de Usque-ios para Linux instalada.',
     'linux_tray_unavailable':
-        'La bandeja del sistema no está disponible. Cerrar la ventana sale de usque-ios.',
+        'La bandeja del sistema no está disponible. Cerrar la ventana sale de Usque-ios.',
   },
   'pt': {
     'diag_fail_LINUX_PLATFORM_FAILED':
@@ -145,19 +145,19 @@ const kLinuxDesktopCatalogs = <String, Map<String, String>>{
         "Instale systemd, nftables e libsecret-1 com o gerenciador de pacotes do sistema e tente novamente. Sua sessão também precisa de um chaveiro Secret Service.",
     'linux_service_title': 'Serviço em segundo plano',
     'linux_service_installed':
-        'Instalado. Reinicie o usque-ios após instalar ou reparar o serviço.',
+        'Instalado. Reinicie o Usque-ios após instalar ou reparar o serviço.',
     'linux_service_install_hint':
         'Verifique a assinatura do AppImage antes de autorizar acesso de administrador. Instalar o serviço habilita VPN, mas não conecta a VPN.',
     'linux_service_reinstall':
-        'Instale ou reinstale o pacote usque-ios correspondente para restaurar o serviço.',
+        'Instale ou reinstale o pacote Usque-ios correspondente para restaurar o serviço.',
     'linux_service_install': 'Instalar serviço',
     'linux_service_repair': 'Reparar serviço',
     'linux_keyring_unavailable':
         'Instale ou desbloqueie um chaveiro do sistema compatível com Secret Service e tente novamente. As credenciais nunca são salvas em texto simples.',
     'linux_output_unavailable':
-        'Esta opção não está disponível na versão do usque-ios para Linux instalada.',
+        'Esta opção não está disponível na versão do Usque-ios para Linux instalada.',
     'linux_tray_unavailable':
-        'A bandeja do sistema não está disponível. Fechar a janela encerra o usque-ios.',
+        'A bandeja do sistema não está disponível. Fechar a janela encerra o Usque-ios.',
   },
   'fr': {
     'diag_fail_LINUX_PLATFORM_FAILED':
@@ -168,19 +168,19 @@ const kLinuxDesktopCatalogs = <String, Map<String, String>>{
         "Installez systemd, nftables et libsecret-1 avec le gestionnaire de paquets du système, puis réessayez. Votre session nécessite aussi un trousseau Secret Service.",
     'linux_service_title': 'Service en arrière-plan',
     'linux_service_installed':
-        'Installé. Redémarrez usque-ios après installation ou réparation du service.',
+        'Installé. Redémarrez Usque-ios après installation ou réparation du service.',
     'linux_service_install_hint':
         'Vérifiez la signature AppImage avant de donner les droits administrateur. Le service permet le VPN sans établir de connexion.',
     'linux_service_reinstall':
-        'Installez ou réinstallez le paquet usque-ios correspondant pour restaurer le service.',
+        'Installez ou réinstallez le paquet Usque-ios correspondant pour restaurer le service.',
     'linux_service_install': 'Installer le service',
     'linux_service_repair': 'Réparer le service',
     'linux_keyring_unavailable':
         'Installez ou déverrouillez un trousseau système compatible avec Secret Service, puis réessayez. Les identifiants ne sont jamais enregistrés en clair.',
     'linux_output_unavailable':
-        'Cette option est indisponible dans la version d’usque-ios installée pour Linux.',
+        'Cette option est indisponible dans la version d’Usque-ios installée pour Linux.',
     'linux_tray_unavailable':
-        'La zone de notification est indisponible. Fermer la fenêtre quitte usque-ios.',
+        'La zone de notification est indisponible. Fermer la fenêtre quitte Usque-ios.',
   },
   'nl': {
     'diag_fail_LINUX_PLATFORM_FAILED':
@@ -191,19 +191,19 @@ const kLinuxDesktopCatalogs = <String, Map<String, String>>{
         "Installeer systemd, nftables en libsecret-1 via de pakketbeheerder en probeer opnieuw. Je sessie heeft ook een Secret Service-sleutelbos nodig.",
     'linux_service_title': 'Achtergrondservice',
     'linux_service_installed':
-        'Geïnstalleerd. Herstart usque-ios na installatie of reparatie van de service.',
+        'Geïnstalleerd. Herstart Usque-ios na installatie of reparatie van de service.',
     'linux_service_install_hint':
         'Controleer de AppImage-handtekening voordat je beheerderstoegang toestaat. De service maakt VPN mogelijk zonder verbinding te maken.',
     'linux_service_reinstall':
-        'Installeer het bijbehorende usque-ios-pakket opnieuw om de service te herstellen.',
+        'Installeer het bijbehorende Usque-ios-pakket opnieuw om de service te herstellen.',
     'linux_service_install': 'Service installeren',
     'linux_service_repair': 'Service repareren',
     'linux_keyring_unavailable':
         'Installeer of ontgrendel een systeemsleutelbos met ondersteuning voor Secret Service en probeer het opnieuw. Inloggegevens worden nooit als platte tekst opgeslagen.',
     'linux_output_unavailable':
-        'Deze optie is niet beschikbaar in de geïnstalleerde versie van usque-ios voor Linux.',
+        'Deze optie is niet beschikbaar in de geïnstalleerde versie van Usque-ios voor Linux.',
     'linux_tray_unavailable':
-        'Het systeemvak is niet beschikbaar. Het sluiten van het venster beëindigt usque-ios.',
+        'Het systeemvak is niet beschikbaar. Het sluiten van het venster beëindigt Usque-ios.',
   },
   'tr': {
     'diag_fail_LINUX_PLATFORM_FAILED':
@@ -214,19 +214,19 @@ const kLinuxDesktopCatalogs = <String, Map<String, String>>{
         "Sistem paket yöneticisiyle systemd, nftables ve libsecret-1 yükleyip yeniden deneyin. Oturumunuz ayrıca Secret Service anahtarlığı gerektirir.",
     'linux_service_title': 'Arka plan hizmeti',
     'linux_service_installed':
-        'Kurulu. Hizmeti kurduktan veya onardıktan sonra usque-ios uygulamasını yeniden başlatın.',
+        'Kurulu. Hizmeti kurduktan veya onardıktan sonra Usque-ios uygulamasını yeniden başlatın.',
     'linux_service_install_hint':
         'Yönetici erişimine izin vermeden önce AppImage imzasını doğrulayın. Hizmet kurulumu VPN desteğini etkinleştirir ancak VPN bağlantısı başlatmaz.',
     'linux_service_reinstall':
-        'Hizmeti geri yüklemek için eşleşen usque-ios paketini kurun veya yeniden kurun.',
+        'Hizmeti geri yüklemek için eşleşen Usque-ios paketini kurun veya yeniden kurun.',
     'linux_service_install': 'Hizmeti kur',
     'linux_service_repair': 'Hizmeti onar',
     'linux_keyring_unavailable':
         'Secret Service destekleyen bir sistem anahtarlığı kurun veya kilidini açın, ardından yeniden deneyin. Kimlik bilgileri asla düz metin olarak kaydedilmez.',
     'linux_output_unavailable':
-        'Bu seçenek, Linux için kurulu usque-ios sürümünde kullanılamıyor.',
+        'Bu seçenek, Linux için kurulu Usque-ios sürümünde kullanılamıyor.',
     'linux_tray_unavailable':
-        'Sistem tepsisi kullanılamıyor. Pencereyi kapatmak usque-ios uygulamasından çıkar.',
+        'Sistem tepsisi kullanılamıyor. Pencereyi kapatmak Usque-ios uygulamasından çıkar.',
   },
   'ru': {
     'diag_fail_LINUX_PLATFORM_FAILED':
@@ -237,19 +237,19 @@ const kLinuxDesktopCatalogs = <String, Map<String, String>>{
         "Установите systemd, nftables и libsecret-1 через системный менеджер пакетов и повторите попытку. Для сеанса также нужно хранилище ключей Secret Service.",
     'linux_service_title': 'Фоновая служба',
     'linux_service_installed':
-        'Установлена. После установки или восстановления службы перезапустите usque-ios.',
+        'Установлена. После установки или восстановления службы перезапустите Usque-ios.',
     'linux_service_install_hint':
         'Проверьте подпись AppImage перед предоставлением прав администратора. Установка службы добавляет поддержку VPN, но не подключает VPN.',
     'linux_service_reinstall':
-        'Установите или переустановите соответствующий пакет usque-ios для восстановления службы.',
+        'Установите или переустановите соответствующий пакет Usque-ios для восстановления службы.',
     'linux_service_install': 'Установить службу',
     'linux_service_repair': 'Восстановить службу',
     'linux_keyring_unavailable':
         'Установите или разблокируйте системное хранилище ключей с поддержкой Secret Service и повторите попытку. Учётные данные не сохраняются открытым текстом.',
     'linux_output_unavailable':
-        'Этот параметр недоступен в установленной версии usque-ios для Linux.',
+        'Этот параметр недоступен в установленной версии Usque-ios для Linux.',
     'linux_tray_unavailable':
-        'Системный трей недоступен. Закрытие окна завершит usque-ios.',
+        'Системный трей недоступен. Закрытие окна завершит Usque-ios.',
   },
   'fa': {
     'diag_fail_LINUX_PLATFORM_FAILED':
@@ -260,19 +260,19 @@ const kLinuxDesktopCatalogs = <String, Map<String, String>>{
         "systemd، nftables و libsecret-1 را با مدیر بستهٔ سیستم نصب کنید و دوباره تلاش کنید. نشست ورود شما به دسته‌کلید Secret Service نیز نیاز دارد.",
     'linux_service_title': 'سرویس پس‌زمینه',
     'linux_service_installed':
-        'نصب شده است. پس از نصب یا ترمیم سرویس، usque-ios را دوباره اجرا کنید.',
+        'نصب شده است. پس از نصب یا ترمیم سرویس، Usque-ios را دوباره اجرا کنید.',
     'linux_service_install_hint':
         'پیش از تأیید دسترسی مدیر، امضای AppImage را بررسی کنید. نصب سرویس پشتیبانی VPN را فعال می‌کند ولی به VPN متصل نمی‌شود.',
     'linux_service_reinstall':
-        'برای بازیابی سرویس، بستهٔ هم‌نسخهٔ usque-ios را نصب یا دوباره نصب کنید.',
+        'برای بازیابی سرویس، بستهٔ هم‌نسخهٔ Usque-ios را نصب یا دوباره نصب کنید.',
     'linux_service_install': 'نصب سرویس',
     'linux_service_repair': 'ترمیم سرویس',
     'linux_keyring_unavailable':
         'یک دسته‌کلید سیستمی با پشتیبانی از Secret Service نصب یا باز کنید و دوباره تلاش کنید. اطلاعات ورود به‌صورت متن ساده ذخیره نمی‌شوند.',
     'linux_output_unavailable':
-        'این گزینه در نسخهٔ نصب‌شدهٔ usque-ios برای Linux در دسترس نیست.',
+        'این گزینه در نسخهٔ نصب‌شدهٔ Usque-ios برای Linux در دسترس نیست.',
     'linux_tray_unavailable':
-        'سینی سیستم در دسترس نیست. بستن پنجره، usque-ios را می‌بندد.',
+        'سینی سیستم در دسترس نیست. بستن پنجره، Usque-ios را می‌بندد.',
   },
   'ar': {
     'diag_fail_LINUX_PLATFORM_FAILED':
@@ -283,19 +283,19 @@ const kLinuxDesktopCatalogs = <String, Map<String, String>>{
         "ثبّت systemd وnftables وlibsecret-1 باستخدام مدير حزم النظام، ثم أعد المحاولة. تحتاج جلسة تسجيل الدخول أيضًا إلى مخزن مفاتيح يدعم Secret Service.",
     'linux_service_title': 'خدمة الخلفية',
     'linux_service_installed':
-        'مثبّتة. أعد تشغيل usque-ios بعد تثبيت الخدمة أو إصلاحها.',
+        'مثبّتة. أعد تشغيل Usque-ios بعد تثبيت الخدمة أو إصلاحها.',
     'linux_service_install_hint':
         'تحقق من توقيع AppImage قبل منح صلاحيات المسؤول. يتيح تثبيت الخدمة دعم VPN لكنه لا يتصل به.',
     'linux_service_reinstall':
-        'ثبّت حزمة usque-ios المطابقة أو أعد تثبيتها لاستعادة الخدمة.',
+        'ثبّت حزمة Usque-ios المطابقة أو أعد تثبيتها لاستعادة الخدمة.',
     'linux_service_install': 'تثبيت الخدمة',
     'linux_service_repair': 'إصلاح الخدمة',
     'linux_keyring_unavailable':
         'ثبّت مخزن مفاتيح للنظام يدعم Secret Service أو افتح قفله، ثم أعد المحاولة. لا تُحفظ بيانات الاعتماد كنص عادي.',
     'linux_output_unavailable':
-        'هذا الخيار غير متاح في إصدار usque-ios المثبّت لنظام Linux.',
+        'هذا الخيار غير متاح في إصدار Usque-ios المثبّت لنظام Linux.',
     'linux_tray_unavailable':
-        'علبة النظام غير متاحة. إغلاق النافذة ينهي usque-ios.',
+        'علبة النظام غير متاحة. إغلاق النافذة ينهي Usque-ios.',
   },
   'de': {
     'diag_fail_LINUX_PLATFORM_FAILED':
@@ -306,19 +306,19 @@ const kLinuxDesktopCatalogs = <String, Map<String, String>>{
         "Installiere systemd, nftables und libsecret-1 mit der Paketverwaltung und versuche es erneut. Deine Sitzung benötigt außerdem einen Secret-Service-Schlüsselbund.",
     'linux_service_title': 'Hintergrunddienst',
     'linux_service_installed':
-        'Installiert. Starte usque-ios nach der Installation oder Reparatur des Dienstes neu.',
+        'Installiert. Starte Usque-ios nach der Installation oder Reparatur des Dienstes neu.',
     'linux_service_install_hint':
         'Prüfe die AppImage-Signatur, bevor du Administratorrechte erlaubst. Die Dienstinstallation ermöglicht VPN, stellt aber keine Verbindung her.',
     'linux_service_reinstall':
-        'Installiere das passende usque-ios-Paket erneut, um den Dienst wiederherzustellen.',
+        'Installiere das passende Usque-ios-Paket erneut, um den Dienst wiederherzustellen.',
     'linux_service_install': 'Dienst installieren',
     'linux_service_repair': 'Dienst reparieren',
     'linux_keyring_unavailable':
         'Installiere oder entsperre einen Systemschlüsselbund mit Secret-Service-Unterstützung und versuche es erneut. Zugangsdaten werden niemals im Klartext gespeichert.',
     'linux_output_unavailable':
-        'Diese Option ist in der installierten Version von usque-ios für Linux nicht verfügbar.',
+        'Diese Option ist in der installierten Version von Usque-ios für Linux nicht verfügbar.',
     'linux_tray_unavailable':
-        'Die Systemleiste ist nicht verfügbar. Das Schließen des Fensters beendet usque-ios.',
+        'Die Systemleiste ist nicht verfügbar. Das Schließen des Fensters beendet Usque-ios.',
   },
   'id': {
     'diag_fail_LINUX_PLATFORM_FAILED':
@@ -329,19 +329,19 @@ const kLinuxDesktopCatalogs = <String, Map<String, String>>{
         "Instal systemd, nftables, dan libsecret-1 melalui pengelola paket sistem, lalu coba lagi. Sesi login juga memerlukan keyring Secret Service.",
     'linux_service_title': 'Layanan latar belakang',
     'linux_service_installed':
-        'Terpasang. Mulai ulang usque-ios setelah memasang atau memperbaiki layanan.',
+        'Terpasang. Mulai ulang Usque-ios setelah memasang atau memperbaiki layanan.',
     'linux_service_install_hint':
         'Verifikasi tanda tangan AppImage sebelum menyetujui akses administrator. Pemasangan layanan mengaktifkan dukungan VPN tanpa menghubungkan VPN.',
     'linux_service_reinstall':
-        'Pasang atau pasang ulang paket usque-ios yang sesuai untuk memulihkan layanan.',
+        'Pasang atau pasang ulang paket Usque-ios yang sesuai untuk memulihkan layanan.',
     'linux_service_install': 'Pasang layanan',
     'linux_service_repair': 'Perbaiki layanan',
     'linux_keyring_unavailable':
         'Pasang atau buka kunci keyring sistem yang mendukung Secret Service, lalu coba lagi. Kredensial tidak pernah disimpan sebagai teks biasa.',
     'linux_output_unavailable':
-        'Opsi ini tidak tersedia di versi usque-ios untuk Linux yang terpasang.',
+        'Opsi ini tidak tersedia di versi Usque-ios untuk Linux yang terpasang.',
     'linux_tray_unavailable':
-        'Baki sistem tidak tersedia. Menutup jendela akan keluar dari usque-ios.',
+        'Baki sistem tidak tersedia. Menutup jendela akan keluar dari Usque-ios.',
   },
   'it': {
     'diag_fail_LINUX_PLATFORM_FAILED':
@@ -352,19 +352,19 @@ const kLinuxDesktopCatalogs = <String, Map<String, String>>{
         "Installa systemd, nftables e libsecret-1 con il gestore pacchetti di sistema, poi riprova. La sessione richiede anche un portachiavi Secret Service.",
     'linux_service_title': 'Servizio in background',
     'linux_service_installed':
-        'Installato. Riavvia usque-ios dopo aver installato o riparato il servizio.',
+        'Installato. Riavvia Usque-ios dopo aver installato o riparato il servizio.',
     'linux_service_install_hint':
         'Verifica la firma AppImage prima di autorizzare i privilegi amministrativi. Il servizio abilita il supporto VPN senza connettersi.',
     'linux_service_reinstall':
-        'Installa o reinstalla il pacchetto usque-ios corrispondente per ripristinare il servizio.',
+        'Installa o reinstalla il pacchetto Usque-ios corrispondente per ripristinare il servizio.',
     'linux_service_install': 'Installa servizio',
     'linux_service_repair': 'Ripara servizio',
     'linux_keyring_unavailable':
         'Installa o sblocca un portachiavi di sistema compatibile con Secret Service, poi riprova. Le credenziali non vengono mai salvate in chiaro.',
     'linux_output_unavailable':
-        'Questa opzione non è disponibile nella versione di usque-ios installata per Linux.',
+        'Questa opzione non è disponibile nella versione di Usque-ios installata per Linux.',
     'linux_tray_unavailable':
-        'Il vassoio di sistema non è disponibile. Chiudere la finestra termina usque-ios.',
+        'Il vassoio di sistema non è disponibile. Chiudere la finestra termina Usque-ios.',
   },
   'pl': {
     'diag_fail_LINUX_PLATFORM_FAILED':
@@ -375,19 +375,19 @@ const kLinuxDesktopCatalogs = <String, Map<String, String>>{
         "Zainstaluj systemd, nftables i libsecret-1 za pomocą systemowego menedżera pakietów i spróbuj ponownie. Sesja wymaga też magazynu kluczy Secret Service.",
     'linux_service_title': 'Usługa w tle',
     'linux_service_installed':
-        'Zainstalowana. Uruchom ponownie usque-ios po instalacji lub naprawie usługi.',
+        'Zainstalowana. Uruchom ponownie Usque-ios po instalacji lub naprawie usługi.',
     'linux_service_install_hint':
         'Sprawdź podpis AppImage przed przyznaniem praw administratora. Instalacja usługi umożliwia VPN, ale nie nawiązuje połączenia.',
     'linux_service_reinstall':
-        'Zainstaluj lub ponownie zainstaluj odpowiedni pakiet usque-ios, aby przywrócić usługę.',
+        'Zainstaluj lub ponownie zainstaluj odpowiedni pakiet Usque-ios, aby przywrócić usługę.',
     'linux_service_install': 'Zainstaluj usługę',
     'linux_service_repair': 'Napraw usługę',
     'linux_keyring_unavailable':
         'Zainstaluj lub odblokuj systemowy magazyn kluczy obsługujący Secret Service i spróbuj ponownie. Dane uwierzytelniające nigdy nie są zapisywane jawnym tekstem.',
     'linux_output_unavailable':
-        'Ta opcja jest niedostępna w zainstalowanej wersji usque-ios dla systemu Linux.',
+        'Ta opcja jest niedostępna w zainstalowanej wersji Usque-ios dla systemu Linux.',
     'linux_tray_unavailable':
-        'Zasobnik systemowy jest niedostępny. Zamknięcie okna zakończy usque-ios.',
+        'Zasobnik systemowy jest niedostępny. Zamknięcie okna zakończy Usque-ios.',
   },
   'th': {
     'diag_fail_LINUX_PLATFORM_FAILED':
@@ -398,19 +398,19 @@ const kLinuxDesktopCatalogs = <String, Map<String, String>>{
         "ติดตั้ง systemd, nftables และ libsecret-1 ผ่านตัวจัดการแพ็กเกจของระบบ แล้วลองอีกครั้ง เซสชันเข้าสู่ระบบต้องมีพวงกุญแจที่รองรับ Secret Service ด้วย",
     'linux_service_title': 'บริการเบื้องหลัง',
     'linux_service_installed':
-        'ติดตั้งแล้ว เริ่ม usque-ios ใหม่หลังจากติดตั้งหรือซ่อมแซมบริการ',
+        'ติดตั้งแล้ว เริ่ม Usque-ios ใหม่หลังจากติดตั้งหรือซ่อมแซมบริการ',
     'linux_service_install_hint':
         'ตรวจสอบลายเซ็น AppImage ก่อนอนุญาตสิทธิ์ผู้ดูแลระบบ การติดตั้งบริการเปิดใช้การรองรับ VPN แต่ไม่เชื่อมต่อ VPN',
     'linux_service_reinstall':
-        'ติดตั้งหรือติดตั้งแพ็กเกจ usque-ios รุ่นที่ตรงกันอีกครั้งเพื่อกู้คืนบริการ',
+        'ติดตั้งหรือติดตั้งแพ็กเกจ Usque-ios รุ่นที่ตรงกันอีกครั้งเพื่อกู้คืนบริการ',
     'linux_service_install': 'ติดตั้งบริการ',
     'linux_service_repair': 'ซ่อมแซมบริการ',
     'linux_keyring_unavailable':
         'ติดตั้งหรือปลดล็อกพวงกุญแจระบบที่รองรับ Secret Service แล้วลองอีกครั้ง ข้อมูลรับรองจะไม่ถูกบันทึกเป็นข้อความธรรมดา',
     'linux_output_unavailable':
-        'ตัวเลือกนี้ไม่พร้อมใช้งานใน usque-ios สำหรับ Linux เวอร์ชันที่ติดตั้ง',
+        'ตัวเลือกนี้ไม่พร้อมใช้งานใน Usque-ios สำหรับ Linux เวอร์ชันที่ติดตั้ง',
     'linux_tray_unavailable':
-        'ถาดระบบไม่พร้อมใช้งาน การปิดหน้าต่างจะออกจาก usque-ios',
+        'ถาดระบบไม่พร้อมใช้งาน การปิดหน้าต่างจะออกจาก Usque-ios',
   },
   'uk': {
     'diag_fail_LINUX_PLATFORM_FAILED':
@@ -421,19 +421,19 @@ const kLinuxDesktopCatalogs = <String, Map<String, String>>{
         "Установіть systemd, nftables і libsecret-1 через системний менеджер пакунків і повторіть спробу. Сеанс також потребує сховища ключів Secret Service.",
     'linux_service_title': 'Фонова служба',
     'linux_service_installed':
-        'Установлено. Перезапустіть usque-ios після встановлення або відновлення служби.',
+        'Установлено. Перезапустіть Usque-ios після встановлення або відновлення служби.',
     'linux_service_install_hint':
         'Перевірте підпис AppImage перед наданням прав адміністратора. Установлення служби додає підтримку VPN, але не підключає VPN.',
     'linux_service_reinstall':
-        'Установіть або перевстановіть відповідний пакет usque-ios для відновлення служби.',
+        'Установіть або перевстановіть відповідний пакет Usque-ios для відновлення служби.',
     'linux_service_install': 'Установити службу',
     'linux_service_repair': 'Відновити службу',
     'linux_keyring_unavailable':
         'Установіть або розблокуйте системне сховище ключів із підтримкою Secret Service і повторіть спробу. Облікові дані ніколи не зберігаються відкритим текстом.',
     'linux_output_unavailable':
-        'Цей параметр недоступний у встановленій версії usque-ios для Linux.',
+        'Цей параметр недоступний у встановленій версії Usque-ios для Linux.',
     'linux_tray_unavailable':
-        'Системний трей недоступний. Закриття вікна завершить usque-ios.',
+        'Системний трей недоступний. Закриття вікна завершить Usque-ios.',
   },
   'vi': {
     'diag_fail_LINUX_PLATFORM_FAILED':
@@ -444,18 +444,18 @@ const kLinuxDesktopCatalogs = <String, Map<String, String>>{
         "Cài systemd, nftables và libsecret-1 bằng trình quản lý gói hệ thống rồi thử lại. Phiên đăng nhập cũng cần kho khóa hỗ trợ Secret Service.",
     'linux_service_title': 'Dịch vụ nền',
     'linux_service_installed':
-        'Đã cài đặt. Khởi động lại usque-ios sau khi cài đặt hoặc sửa dịch vụ.',
+        'Đã cài đặt. Khởi động lại Usque-ios sau khi cài đặt hoặc sửa dịch vụ.',
     'linux_service_install_hint':
         'Xác minh chữ ký AppImage trước khi cấp quyền quản trị. Cài dịch vụ cho phép hỗ trợ VPN nhưng không kết nối VPN.',
     'linux_service_reinstall':
-        'Cài đặt hoặc cài lại gói usque-ios phù hợp để khôi phục dịch vụ.',
+        'Cài đặt hoặc cài lại gói Usque-ios phù hợp để khôi phục dịch vụ.',
     'linux_service_install': 'Cài dịch vụ',
     'linux_service_repair': 'Sửa dịch vụ',
     'linux_keyring_unavailable':
         'Cài đặt hoặc mở khóa kho khóa hệ thống hỗ trợ Secret Service, rồi thử lại. Thông tin đăng nhập không bao giờ được lưu dưới dạng văn bản thuần.',
     'linux_output_unavailable':
-        'Tùy chọn này không khả dụng trong phiên bản usque-ios cho Linux đã cài đặt.',
+        'Tùy chọn này không khả dụng trong phiên bản Usque-ios cho Linux đã cài đặt.',
     'linux_tray_unavailable':
-        'Khay hệ thống không khả dụng. Đóng cửa sổ sẽ thoát usque-ios.',
+        'Khay hệ thống không khả dụng. Đóng cửa sổ sẽ thoát Usque-ios.',
   },
 };

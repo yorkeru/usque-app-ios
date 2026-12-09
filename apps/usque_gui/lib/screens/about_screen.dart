@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
@@ -22,7 +23,7 @@ class AboutScreen extends StatelessWidget {
     void open(String url) => openExternalLink(context, strings, url);
     return SubPage(
       contentWidth: 880,
-      title: material.aboutListTileTitle('usque-ios'),
+      title: material.aboutListTileTitle('Usque-ios'),
       subtitle: strings.get('app_version'),
       backLabel: strings.get('back'),
       child: PanelStack(
@@ -67,7 +68,7 @@ class AboutScreen extends StatelessWidget {
                 title: material.licensesPageTitle,
                 onTap: () => showLicensePage(
                   context: context,
-                  applicationName: 'usque-ios',
+                  applicationName: 'Usque-ios',
                 ),
               ),
             ],
@@ -90,8 +91,10 @@ class AboutScreen extends StatelessWidget {
             ),
           ),
           // The application's only destructive action, kept apart from the
-          // links above in its own danger panel.
-          ClearDataPanel(controller: controller),
+          // links above in its own danger panel. The iOS bridge has no
+          // clear-all operation; deleting the app removes its data there.
+          if (defaultTargetPlatform != TargetPlatform.iOS)
+            ClearDataPanel(controller: controller),
         ],
       ),
     );

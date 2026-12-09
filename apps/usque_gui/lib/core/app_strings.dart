@@ -115,8 +115,10 @@ class AppStrings {
     return values[key] ?? kEnCatalog[key] ?? key;
   }
 
+  /// Mobile platforms present the tunnel as the system VPN; only desktop
+  /// platforms expose a virtual network adapter (TUN).
   String tunnelOutputLabel(TargetPlatform platform) =>
-      platform == TargetPlatform.android
+      platform == TargetPlatform.android || platform == TargetPlatform.iOS
       ? _raw('vpn_mode')
       : _raw('tunnel_output');
 

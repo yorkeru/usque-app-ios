@@ -3120,7 +3120,7 @@ void main() {
     await tester.pumpWidget(UsqueBootstrap(engine: engine));
     await tester.pumpAndSettle();
 
-    expect(find.text('Welcome to usque-ios'), findsOneWidget);
+    expect(find.text('Welcome to Usque-ios'), findsOneWidget);
 
     await tester.tap(find.text('Continue'));
     await tester.pumpAndSettle();
@@ -3719,7 +3719,7 @@ void main() {
     expect(find.text('Connect'), findsOneWidget);
   });
 
-  testWidgets('narrow home uses safe areas and the compact usque-ios brand', (
+  testWidgets('narrow home uses safe areas and the compact Usque-ios brand', (
     tester,
   ) async {
     tester.view.devicePixelRatio = 1;
@@ -3734,7 +3734,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(SafeArea), findsAtLeastNWidgets(2));
-    expect(find.text('usque-ios'), findsOneWidget);
+    expect(find.text('Usque-ios'), findsOneWidget);
     expect(
       find.byWidgetPredicate(
         (widget) =>
@@ -3994,7 +3994,7 @@ void main() {
     expect(railWidget.extended, isTrue);
     final Finder brand = find.descendant(
       of: rail,
-      matching: find.text('usque-ios'),
+      matching: find.text('Usque-ios'),
     );
     final Finder brandIcon = find.byWidgetPredicate(
       (widget) =>
@@ -4052,7 +4052,7 @@ void main() {
           widget.width == 30,
     );
     expect(
-      find.descendant(of: rail, matching: find.text('usque-ios')),
+      find.descendant(of: rail, matching: find.text('Usque-ios')),
       findsNothing,
     );
     expect(brandIcon, findsNothing);
@@ -4108,7 +4108,7 @@ void main() {
       // Application rows sit directly under the group label.
       expect(find.text('System integration'), findsNothing);
       expect(find.text('Updates'), findsNothing);
-      expect(find.text('Start usque-ios when you sign in'), findsOneWidget);
+      expect(find.text('Start Usque-ios when you sign in'), findsOneWidget);
       expect(find.text('Check for updates'), findsOneWidget);
       for (final row in [
         'Add Quick Settings Tile',

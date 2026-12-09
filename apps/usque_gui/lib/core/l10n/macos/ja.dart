@@ -1,21 +1,21 @@
 const kMacDesktopJa = <String, String>{
   "macos_keychain_locked": "接続すると、キーチェーンに保存されたこのアカウントのロックを解除できます。",
   "macos_keychain_permission":
-      "アカウントへのアクセス許可を待っています。「接続」をクリックして再試行し、usque-ios がログインキーチェーンからこのアカウントを読み取ることを許可してください。",
+      "アカウントへのアクセス許可を待っています。「接続」をクリックして再試行し、Usque-ios がログインキーチェーンからこのアカウントを読み取ることを許可してください。",
   "macos_service_title": "macOS バックグラウンドサービス",
   "macos_service_admin_hint": "サービスの修復、ネットワークの復元、サービスのアンインストールには管理者の承認が必要です。",
   "macos_service_missing": "未インストール",
   "macos_service_incompatible": "サービスが利用できないか、バージョンに互換性がありません",
   "macos_service_installed": "インストール済み",
   "macos_service_install_hint":
-      "仮想ネットワークインターフェイスとシステムプロキシはこのサービスを使用します。管理者としてインストールを許可してください。完了すると usque-ios が自動的に再起動します。",
+      "仮想ネットワークインターフェイスとシステムプロキシはこのサービスを使用します。管理者としてインストールを許可してください。完了すると Usque-ios が自動的に再起動します。",
   "macos_service_refresh": "サービスの状態を更新",
   "macos_service_more": "その他のサービス操作",
   "macos_service_status_failed": "サービスの状態を取得できませんでした。更新してもう一度お試しください。",
   "macos_service_relaunch_failed":
-      "サービスをインストールしました。ネットワークの復元を確認してから、usque-ios を終了して再度開いてください。",
+      "サービスをインストールしました。ネットワークの復元を確認してから、Usque-ios を終了して再度開いてください。",
   "macos_service_helper_missing":
-      "サービスのインストーラを含むパッケージから usque-ios を再インストールしてください。",
+      "サービスのインストーラを含むパッケージから Usque-ios を再インストールしてください。",
   "macos_service_version": "バージョン",
   "macos_service_protected": "ネットワークの保護は継続中です。",
   "macos_service_recovery": "ネットワークの復元が完了していません。",
@@ -23,14 +23,14 @@ const kMacDesktopJa = <String, String>{
   "macos_service_gated": "このビルドのシステム VPN は検証完了待ちです。",
   "macos_service_preflight": "ネットワークの事前チェックに合格していません。",
   "macos_service_failed": "操作が完了しませんでした。再試行できます。",
-  "macos_service_restart": "サービスの変更を適用するには usque-ios を開き直してください。",
+  "macos_service_restart": "サービスの変更を適用するには Usque-ios を開き直してください。",
   "macos_service_disconnect": "サービスを変更する前に接続を切断してください。",
   "macos_service_repair": "修復／更新",
   "macos_service_install": "許可してインストール",
   "macos_service_restore": "ネットワークを復元",
   "macos_service_uninstall": "サービスをアンインストール",
-  "macos_install_required": "usque-ios を「アプリケーション」にドラッグし、そこから開いて再試行してください。",
-  "macos_login_approval": "「システム設定」→「一般」→「ログイン項目」で usque-ios を許可してから再試行してください。",
+  "macos_install_required": "Usque-ios を「アプリケーション」にドラッグし、そこから開いて再試行してください。",
+  "macos_login_approval": "「システム設定」→「一般」→「ログイン項目」で Usque-ios を許可してから再試行してください。",
   "macos_login_failed":
       "macOS がログイン項目を変更できませんでした。「システム設定」の「ログイン項目」を確認して再試行してください。",
   "macos_proxy_agent_required":

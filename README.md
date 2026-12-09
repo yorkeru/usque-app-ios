@@ -1,4 +1,4 @@
-# usque-ios
+# Usque-ios
 
 <p align="center">
   English
@@ -6,13 +6,13 @@
   <a href="README.zh-CN.md">简体中文</a>
 </p>
 
-**usque-ios** is an iOS port of [Usque](https://github.com/GeorgeXie2333/usque-app),
+**Usque-ios** is an iOS port of [Usque](https://github.com/GeorgeXie2333/usque-app),
 an unofficial client compatible with Cloudflare® WARP® services. It keeps
 upstream Usque's Flutter interface and Rust MASQUE engine and adds an iOS Runner,
 a Packet Tunnel Network Extension and an iOS C ABI for the Rust runtime.
 
 > [!WARNING]
-> **usque-ios is not yet a usable VPN.** It has not passed acceptance on a real
+> **Usque-ios is not yet a usable VPN.** It has not passed acceptance on a real
 > iPhone. Only self-signed device-test builds can attempt a tunnel. Do not rely
 > on it to protect everyday traffic.
 
@@ -36,22 +36,23 @@ iOS port; other platforms are maintained upstream.</sub>
 
 ## Download the device-test IPA
 
-**Latest iOS device-test IPA, r7 (not a usable VPN, not yet verified on a real iPhone):** [Download the unsigned r7 test IPA](https://github.com/yorkeru/usque-app-ios/releases/download/ios-self-sign-test-2026-12-09-r7/usque-ios-device-test-2026-12-09-r7.ipa). SHA-256: `a8fdb859ca1efef40a4ac449b237561a9fb906a6e3c3c10fd6626a484d83b117`. The Home Screen name is **usque-ios TEST**. r7 (tag `ios-self-sign-test-2026-12-09-r7`, commit `f2abfe1`) supersedes r6 and earlier; do not install older test releases.
+**Latest iOS device-test IPA, r8 (not a usable VPN, not yet verified on a real iPhone):** [Download the unsigned r8 test IPA](https://github.com/yorkeru/usque-app-ios/releases/download/ios-self-sign-test-2026-12-09-r8/usque-ios-device-test-2026-12-09-r8.ipa). SHA-256: `b0c3cae405f21ec6b889192339773cbabfa3e97cea2dc401d9aa091c9f380fce`. r8 (tag `ios-self-sign-test-2026-12-09-r8`, commit `0aac980` from pull request #2) supersedes r7 and earlier; do not install older test releases. r8 was built before the rename, so its file name and Home Screen name (**usque-ios TEST**) are still lowercase; the next test build is named **Usque-ios TEST**.
 
-r7 was unpacked and checked for matching Runner/Packet Tunnel versions (`0.3.5`, build `32`) and unchanged Bundle IDs ([iOS build run](https://github.com/yorkeru/usque-app-ios/actions/runs/48094144664)). It is unsigned. With a paid Apple Developer team that keeps the Bundle IDs and grants the Packet Tunnel entitlement, App Group and shared Keychain group, it can attempt a tunnel for planned device checks. Signed with a free Apple ID (for example through SideStore), the Network Extension cannot run; r7 then offers only the WireGuard export on the last setup step. IPv4/IPv6 traffic, DNS/leaks, stop/reconnect, network changes and sleep/wake remain unverified. Do not rely on it to protect everyday traffic.
+r8 was unpacked and checked for matching Runner/Packet Tunnel versions (`0.3.5`, build `32`) and unchanged Bundle IDs ([iOS build run](https://github.com/yorkeru/usque-app-ios/actions/runs/48277135289)). It is unsigned. With a paid Apple Developer team that keeps the Bundle IDs and grants the Packet Tunnel entitlement, App Group and shared Keychain group, it can attempt a tunnel for planned device checks. Signed with a free Apple ID (for example through SideStore), the Network Extension cannot run; r8 then offers the configuration exports described below. IPv4/IPv6 traffic, DNS/leaks, stop/reconnect, network changes and sleep/wake remain unverified. Do not rely on it to protect everyday traffic.
 
 All test builds are listed under
 [GitHub Releases](https://github.com/yorkeru/usque-app-ios/releases). Compare
 the SHA-256 before signing.
 
-## Without the VPN: configuration exports (next test build)
+## Without the VPN: configuration exports
 
 > [!NOTE]
-> These features are merged for the **next** test build. They are not in r7
-> and have not been verified on a real iPhone.
+> The exports first shipped in r8. The fixes listed under *Export-only mode
+> fixes* below are for the **next** test build. None of this has been
+> verified on a real iPhone.
 
 Free Apple IDs (SideStore and similar) cannot get the Network Extension
-entitlement and rewrite the Bundle IDs, so usque-ios cannot start a VPN
+entitlement and rewrite the Bundle IDs, so Usque-ios cannot start a VPN
 itself. For that case:
 
 - **Skip VPN setup.** On the last setup step, after accepting the WARP terms,
@@ -62,7 +63,7 @@ itself. For that case:
   group.
 - **Restricted main screen.** When the VPN cannot run, Home shows a short
   explanation instead of the connect switch, and automatic connection and the
-  kill switch are hidden in Settings.
+  kill switch are hidden in Settings with a short note explaining why.
 - **Exports that follow the app's settings.** On Home, or in
   **Settings › Tools › Export configurations**, share or copy:
 
@@ -82,6 +83,20 @@ itself. For that case:
   WireGuard ports, so the export keeps 2408 for them.
 - **Keep exports private.** Every export contains a private key. Copied text
   stays on this device and expires from the clipboard after five minutes.
+
+### Export-only mode fixes (next test build)
+
+- No error banners after skipping VPN setup: the app no longer reads the VPN
+  status when the Packet Tunnel cannot run.
+- **Settings › Connection protection › Advanced › Apply changes** now saves the
+  settings without restarting anything, and the exports read the saved values.
+  A note on that page lists which settings the exports use.
+- The Proxy tab is hidden on iOS: local SOCKS5/HTTP proxies, the system proxy
+  and chained exits do not exist on iOS. The tunnel is called VPN, not TUN.
+- Desktop and Android items are hidden on iOS: start at sign-in, country
+  routing, clear all data, diagnostic connection checks and the in-app updater.
+  **Test builds on GitHub** in Settings opens this repository's releases
+  instead.
 
 ## Self-signing
 
@@ -127,7 +142,7 @@ the GitHub Actions workflows.
 
 ## Upstream and license
 
-usque-ios is based on upstream
+Usque-ios is based on upstream
 [Usque](https://github.com/GeorgeXie2333/usque-app) and its contributors, and is
 released under the [MIT License](LICENSE.md). Third-party components keep their
 own licenses. Cloudflare and WARP are trademarks of Cloudflare, Inc.

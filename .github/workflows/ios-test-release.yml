@@ -1,9 +1,9 @@
 name: Attach iOS test IPA to release
 
-# Attaches the unsigned usque-ios device-test IPA produced by an "iOS build"
+# Attaches the unsigned Usque-ios device-test IPA produced by an "iOS build"
 # run to a newly published ios-self-sign-test-* pre-release. The release body
 # must carry one marker line:
-#   <!-- ipa-source run_id=<id> sha256=<hex> asset=usque-ios-device-test-<rev>.ipa -->
+#   <!-- ipa-source run_id=<id> sha256=<hex> asset=Usque-ios-device-test-<rev>.ipa -->
 on:
   release:
     types: [published]
@@ -34,7 +34,8 @@ jobs:
           ASSET_NAME="$(sed -nE 's/.*asset=([A-Za-z0-9.-]+\.ipa).*/\1/p' <<<"$marker")"
           [[ "$RUN_ID" =~ ^[0-9]+$ ]] || { echo "run_id must be numeric"; exit 1; }
           [[ "$TAG" =~ ^ios-self-sign-test-[A-Za-z0-9.-]+$ ]] || { echo "unexpected tag"; exit 1; }
-          [[ "$ASSET_NAME" =~ ^usque-ios-device-test-[A-Za-z0-9.-]+\.ipa$ ]] || { echo "unexpected asset name"; exit 1; }
+          # Builds before the rename used the lowercase usque-ios prefix.
+          [[ "$ASSET_NAME" =~ ^[Uu]sque-ios-device-test-[A-Za-z0-9.-]+\.ipa$ ]] || { echo "unexpected asset name"; exit 1; }
           [[ "$EXPECTED_SHA256" =~ ^[0-9a-f]{64}$ ]] || { echo "sha256 must be 64 lowercase hex"; exit 1; }
           test "$(gh release view "$TAG" --json isPrerelease --jq .isPrerelease)" = "true"
           {
@@ -47,8 +48,14 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/ipa"
-          gh run download "$RUN_ID" -n usque-ios-device-test-unsigned-ipa -D "$RUNNER_TEMP/ipa"
-          mv "$RUNNER_TEMP/ipa/usque-ios-device-test.ipa" "$RUNNER_TEMP/$ASSET_NAME"
+          # Runs before the rename uploaded the lowercase usque-ios artifact.
+          if ! gh run download "$RUN_ID" -n Usque-ios-device-test-unsigned-ipa -D "$RUNNER_TEMP/ipa"; then
+            gh run download "$RUN_ID" -n usque-ios-device-test-unsigned-ipa -D "$RUNNER_TEMP/ipa"
+          fi
+          shopt -s nullglob
+          downloaded=("$RUNNER_TEMP"/ipa/[Uu]sque-ios-device-test.ipa)
+          [[ ${#downloaded[@]} -eq 1 ]] || { echo "expected exactly one device-test IPA"; exit 1; }
+          mv "${downloaded[0]}" "$RUNNER_TEMP/$ASSET_NAME"
           echo "$EXPECTED_SHA256  $RUNNER_TEMP/$ASSET_NAME" | sha256sum -c -
 
       - name: Attach IPA to pre-release

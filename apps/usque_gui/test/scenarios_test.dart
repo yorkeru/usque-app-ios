@@ -1707,7 +1707,7 @@ void main() {
   );
 
   testWidgets(
-    'restoring defaults previews usque-ios defaults and clears only the selection',
+    'restoring defaults previews Usque-ios defaults and clears only the selection',
     (tester) async {
       final engine = SceneEngine()..selected = 'scene-a';
       final app = await pumpWorkflow(

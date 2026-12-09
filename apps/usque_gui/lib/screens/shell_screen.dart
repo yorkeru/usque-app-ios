@@ -498,19 +498,31 @@ class _ShellScreenState extends State<ShellScreen> {
       builder: (context, section) {
         final sections = controller.availableSections;
         final strings = controller.strings;
-        final labels = <String>[
+        // Sections a platform does not offer (Proxy on iOS) are left out of
+        // the navigation and the page stack alike, so indices stay aligned.
+        const allSections = <AppSection>[
+          AppSection.home,
+          AppSection.profiles,
+          AppSection.proxy,
+          AppSection.settings,
+        ];
+        List<T> available<T>(List<T> values) => <T>[
+          for (var i = 0; i < allSections.length; i++)
+            if (sections.contains(allSections[i])) values[i],
+        ];
+        final labels = available(<String>[
           strings.get('nav_home'),
           strings.get('nav_profiles'),
           strings.get('nav_proxy'),
           strings.get('nav_settings'),
-        ];
-        final fullLabels = <String>[
+        ]);
+        final fullLabels = available(<String>[
           strings.get('home'),
           strings.get('profiles'),
           strings.get('proxy'),
           strings.get('settings'),
-        ];
-        final pages = <Widget>[
+        ]);
+        final pages = available(<Widget>[
           // Home subscribes per block, so it takes the controller directly.
           HomeScreen(
             key: const ValueKey<String>('home-page'),
@@ -604,7 +616,7 @@ class _ShellScreenState extends State<ShellScreen> {
                       SettingsScreen(controller: controller),
                 ),
           ),
-        ];
+        ]);
         final selected = sections
             .indexOf(section)
             .clamp(0, sections.length - 1);
@@ -773,7 +785,7 @@ class _RailLeading extends StatelessWidget {
             ),
             Expanded(
               child: Text(
-                'usque-ios',
+                'Usque-ios',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: Theme.of(context).textTheme.titleLarge,

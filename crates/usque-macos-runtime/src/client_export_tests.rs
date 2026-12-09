@@ -164,7 +164,7 @@ fn shadowrocket_link_matches_published_format() {
     );
     assert!(link.starts_with(&expected_prefix), "{}", link.as_str());
     assert!(!link.contains("h2=1"));
-    assert!(link.ends_with("#usque-ios%20WARP%20MASQUE"));
+    assert!(link.ends_with("#Usque-ios%20WARP%20MASQUE"));
     let query = link.split_once('?').unwrap().1;
     assert!(!query.contains('+') && !query.contains('/') && !query.contains(' '));
 }
@@ -192,7 +192,7 @@ fn hiddify_link_uses_the_mahsang_key_shape() {
     )
     .unwrap();
     let expected = format!(
-        "masque://{}@162.159.198.2:443?transport=h3&address=172.16.0.2%2F32,2606%3A4700%3A110%3A8888%3A%3A2%2F128&mtu=1350&insecure=0&scanner=0#usque-ios%20WARP%20MASQUE",
+        "masque://{}@162.159.198.2:443?transport=h3&address=172.16.0.2%2F32,2606%3A4700%3A110%3A8888%3A%3A2%2F128&mtu=1350&insecure=0&scanner=0#Usque-ios%20WARP%20MASQUE",
         encode_component(&private_key_of(&identity), false),
     );
     assert_eq!(link.as_str(), expected);

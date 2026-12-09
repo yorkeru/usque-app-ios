@@ -60,7 +60,7 @@ const kProtonDe = <String, String>{
   'result_unconfirmed':
       'Das Ergebnis der Proton-Einrichtung ist unbestätigt. Aktualisiere den Status, um fortzufahren, oder brich die laufende Einrichtung vor einem Neustart ab.',
   'unavailable':
-      'Proton VPN ist in dieser Version von usque-ios nicht verfügbar.',
+      'Proton VPN ist in dieser Version von Usque-ios nicht verfügbar.',
   'bad_credentials':
       'Prüfe deinen Proton-Benutzernamen, dein Passwort oder den Code der Authentifizierungs-App.',
   'rate_limited':

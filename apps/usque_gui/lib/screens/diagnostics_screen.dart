@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -10,13 +11,15 @@ import '../widgets/desktop_shortcuts.dart';
 import '../widgets/diagnostics/diagnostic_export_panel.dart';
 import '../widgets/diagnostics/diagnostic_results.dart';
 import '../widgets/diagnostics/diagnostic_run_panel.dart';
+import '../widgets/ios_export_panel.dart';
 import '../widgets/listenable_selector.dart';
 
 /// Starts a Standard run unless one is already starting, running or stopping.
 /// Standard checks do not send traffic or change settings.
 void startStandardDiagnostics(AppController controller) {
   final diagnostics = controller.diagnostics;
-  if (diagnostics.busy) return;
+  // The iOS bridge has no connection checks; see [DiagnosticsScreen].
+  if (diagnostics.busy || !diagnosticChecksSupported) return;
   unawaited(diagnostics.start(DiagnosticMode.standard));
 }
 
@@ -32,6 +35,10 @@ void openDiagnostics(BuildContext context, AppController controller) {
     ),
   );
 }
+
+/// iOS has no connection checks or timeline; only the local report exists.
+bool get diagnosticChecksSupported =>
+    defaultTargetPlatform != TargetPlatform.iOS;
 
 /// Active checks, the connection timeline and the local diagnostic bundle.
 /// Clearing all data is an application action and lives in About.
@@ -54,6 +61,7 @@ class _DiagnosticsScreenState extends State<DiagnosticsScreen> {
   @override
   void initState() {
     super.initState();
+    if (!diagnosticChecksSupported) return;
     controller.diagnostics.beginTimelineUpdates();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
@@ -65,7 +73,7 @@ class _DiagnosticsScreenState extends State<DiagnosticsScreen> {
   @override
   void didUpdateWidget(DiagnosticsScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.controller != controller) {
+    if (diagnosticChecksSupported && oldWidget.controller != controller) {
       oldWidget.controller.diagnostics.endTimelineUpdates();
       controller.diagnostics.beginTimelineUpdates();
     }
@@ -73,7 +81,9 @@ class _DiagnosticsScreenState extends State<DiagnosticsScreen> {
 
   @override
   void dispose() {
-    controller.diagnostics.endTimelineUpdates();
+    if (diagnosticChecksSupported) {
+      controller.diagnostics.endTimelineUpdates();
+    }
     super.dispose();
   }
 
@@ -83,7 +93,36 @@ class _DiagnosticsScreenState extends State<DiagnosticsScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => PageShortcut(
+  Widget build(BuildContext context) =>
+      diagnosticChecksSupported ? _buildChecks(context) : _buildIos(context);
+
+  Widget _buildIos(BuildContext context) => ListenableSelector(
+    listenables: <Listenable>[controller],
+    selector: () => controller.strings.catalogId,
+    builder: (context, _) {
+      final strings = controller.strings;
+      return SubPage(
+        title: strings.get('diagnostics'),
+        subtitle: strings.get('diagnostics_page_subtitle'),
+        backLabel: strings.get('back'),
+        child: PanelStack(
+          spacing: 32,
+          children: <Widget>[
+            WarningBanner(
+              key: const ValueKey('diagnostics-ios-note'),
+              title: null,
+              message: IosExportText(
+                chinese: strings.languageCode == 'zh',
+              ).diagnosticsNote,
+            ),
+            DiagnosticExportPanel(controller: controller),
+          ],
+        ),
+      );
+    },
+  );
+
+  Widget _buildChecks(BuildContext context) => PageShortcut(
     activator: const SingleActivator(LogicalKeyboardKey.f5),
     onInvoke: _refreshTimeline,
     child: ListenableSelector(

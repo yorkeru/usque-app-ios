@@ -39,10 +39,10 @@ void main() {
               ),
             );
             await tester.pumpAndSettle();
-            final brand = find.text('usque-ios');
+            final brand = find.text('Usque-ios');
             final account = find.byKey(const ValueKey('home-account-chip'));
             expect(brand, findsOneWidget);
-            expect(find.bySemanticsLabel('usque-ios'), findsOneWidget);
+            expect(find.bySemanticsLabel('Usque-ios'), findsOneWidget);
             expect(
               tester.renderObject<RenderParagraph>(brand).didExceedMaxLines,
               isFalse,
