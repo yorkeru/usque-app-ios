@@ -440,6 +440,7 @@ class AppController extends ChangeNotifier {
   /// Shared by the Home control and native menu-bar connection action. An
   /// in-flight connection remains cancellable while unrelated writes are busy.
   bool get connectionActionEnabled =>
+      !iosExportOnly &&
       _exitCleanup == null &&
       (!busy || snapshot.isTransitional) &&
       snapshot.phase != ConnectionPhase.disconnecting &&
@@ -631,6 +632,40 @@ class AppController extends ChangeNotifier {
     TargetPlatform.iOS => engineCapabilities?.vpn == true,
     _ => true,
   };
+
+  /// iOS builds whose signature cannot run the Packet Tunnel (for example a
+  /// free Apple ID through SideStore, which rewrites the bundle identifiers).
+  /// The connect control is disabled and Home offers configuration exports.
+  /// Unknown capabilities count as unavailable so a switch that cannot work
+  /// is never offered.
+  bool get iosExportOnly =>
+      defaultTargetPlatform == TargetPlatform.iOS &&
+      engineCapabilities?.vpn != true;
+
+  /// Leaves setup without a working VPN so exports stay reachable. The WARP
+  /// terms must already be accepted because exports register a WARP device.
+  Future<bool> skipOnboardingForExport() async {
+    if (_disposed ||
+        _clearing ||
+        onboardingComplete ||
+        _onboardingSubmitting ||
+        !iosExportOnly ||
+        !onboardingTermsAccepted) {
+      return false;
+    }
+    final saved = await _writeOnboardingPreference(
+      (preferences) =>
+          onboardingCompletionWriter?.call() ??
+          preferences.setBool('onboarding_complete', true),
+    );
+    if (_disposed || !saved) return false;
+    _onboardingPollTimer?.cancel();
+    lastError = null;
+    onboardingComplete = true;
+    _notifyListeners();
+    return true;
+  }
+
   bool get systemProxyOutputSupported => switch (defaultTargetPlatform) {
     TargetPlatform.linux ||
     TargetPlatform.macOS => engineCapabilities?.systemProxy == true,

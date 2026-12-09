@@ -8,6 +8,7 @@ import '../models/network_settings.dart';
 import '../state/app_controller.dart';
 import '../widgets/common.dart';
 import '../widgets/external_link.dart';
+import '../widgets/ios_export_panel.dart';
 import '../widgets/linux_service_section.dart';
 import '../widgets/macos_service_section.dart';
 import '../widgets/usque_dialog.dart';
@@ -15,6 +16,7 @@ import 'about_screen.dart';
 import 'advanced_settings_screen.dart';
 import 'diagnostics_screen.dart';
 import 'geo_direct_settings_screen.dart';
+import 'ios_export_screen.dart';
 import 'network_quality_screen.dart';
 import 'per_app_proxy_screen.dart';
 
@@ -90,45 +92,51 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       MacosServiceSection(controller: controller),
                     if (controller.supportsLinuxServiceMaintenance)
                       LinuxServiceSection(controller: controller),
-                    ContentSection(
-                      padding: RowInsets.tile,
-                      child: SwitchListTile(
-                        contentPadding: EdgeInsets.zero,
-                        secondary: const Icon(LucideIcons.zap),
-                        title: Text(strings.get('auto_connect')),
-                        value: controller.activeProfile.autoConnect,
-                        onChanged: (value) => controller.updateNetwork(
-                          controller.activeProfile.copyWith(autoConnect: value),
-                          changedFields: const ['auto_connect'],
-                        ),
-                      ),
-                    ),
-                    ContentSection(
-                      padding: RowInsets.tile,
-                      child: SwitchListTile(
-                        key: const ValueKey('settings-kill-switch-row'),
-                        contentPadding: EdgeInsets.zero,
-                        secondary: const Icon(LucideIcons.shieldCheck),
-                        title: Text(strings.get('kill_switch')),
-                        subtitle: Text(
-                          strings.get(
-                            android
-                                ? 'kill_switch_help_android'
-                                : defaultTargetPlatform ==
-                                          TargetPlatform.macOS &&
-                                      !controller.tunnelOutputSupported
-                                ? 'macos_kill_switch_unavailable'
-                                : 'kill_switch_help',
+                    // Without a working tunnel, automatic connection and the
+                    // kill switch have nothing to act on.
+                    if (!controller.iosExportOnly) ...[
+                      ContentSection(
+                        padding: RowInsets.tile,
+                        child: SwitchListTile(
+                          contentPadding: EdgeInsets.zero,
+                          secondary: const Icon(LucideIcons.zap),
+                          title: Text(strings.get('auto_connect')),
+                          value: controller.activeProfile.autoConnect,
+                          onChanged: (value) => controller.updateNetwork(
+                            controller.activeProfile.copyWith(
+                              autoConnect: value,
+                            ),
+                            changedFields: const ['auto_connect'],
                           ),
                         ),
-                        value: controller.activeProfile.killSwitch,
-                        onChanged:
-                            _savingKillSwitch ||
-                                controller.networkShortcutsLocked
-                            ? null
-                            : _setKillSwitch,
                       ),
-                    ),
+                      ContentSection(
+                        padding: RowInsets.tile,
+                        child: SwitchListTile(
+                          key: const ValueKey('settings-kill-switch-row'),
+                          contentPadding: EdgeInsets.zero,
+                          secondary: const Icon(LucideIcons.shieldCheck),
+                          title: Text(strings.get('kill_switch')),
+                          subtitle: Text(
+                            strings.get(
+                              android
+                                  ? 'kill_switch_help_android'
+                                  : defaultTargetPlatform ==
+                                            TargetPlatform.macOS &&
+                                        !controller.tunnelOutputSupported
+                                  ? 'macos_kill_switch_unavailable'
+                                  : 'kill_switch_help',
+                            ),
+                          ),
+                          value: controller.activeProfile.killSwitch,
+                          onChanged:
+                              _savingKillSwitch ||
+                                  controller.networkShortcutsLocked
+                              ? null
+                              : _setKillSwitch,
+                        ),
+                      ),
+                    ],
                     if (android)
                       LinkRow(
                         icon: LucideIcons.shield,
@@ -181,6 +189,21 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ContentGroup(
                   title: strings.get('tools_group'),
                   children: [
+                    if (defaultTargetPlatform == TargetPlatform.iOS)
+                      LinkRow(
+                        key: const ValueKey('settings-ios-export'),
+                        icon: LucideIcons.fileArchive,
+                        title: IosExportText(
+                          chinese: strings.languageCode == 'zh',
+                        ).title,
+                        subtitle: IosExportText(
+                          chinese: strings.languageCode == 'zh',
+                        ).subtitle,
+                        onTap: () => _open(
+                          context,
+                          IosExportScreen(controller: controller),
+                        ),
+                      ),
                     if (controller.engineCapabilities?.networkQuality ?? false)
                       LinkRow(
                         icon: LucideIcons.gauge,

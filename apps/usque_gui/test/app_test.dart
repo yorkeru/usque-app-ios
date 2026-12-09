@@ -3150,6 +3150,64 @@ void main() {
     expect(find.text('Default'), findsOneWidget);
   });
 
+  testWidgets(
+    'iOS without a working VPN can skip setup into the export-only Home',
+    (tester) async {
+      SharedPreferences.setMockInitialValues(<String, Object>{
+        'onboarding_terms_accepted': true,
+        'onboarding_step': 3,
+        'update_checks_enabled': false,
+      });
+      final engine = FakeEngineClient();
+      await tester.pumpWidget(UsqueBootstrap(engine: engine));
+      await tester.pumpAndSettle();
+      expect(find.text('Set up WARP account'), findsOneWidget);
+
+      final skip = find.byKey(const ValueKey('onboarding-ios-skip-vpn'));
+      await tester.ensureVisible(skip);
+      await tester.tap(skip);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(OnboardingScreen), findsNothing);
+      expect(
+        find.byKey(const ValueKey('home-ios-export-only')),
+        findsOneWidget,
+      );
+      expect(find.text('Connect'), findsNothing);
+      expect(engine.calls.where((call) => call == 'connect'), isEmpty);
+      final preferences = await SharedPreferences.getInstance();
+      expect(preferences.getBool('onboarding_complete'), isTrue);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+  );
+
+  testWidgets(
+    'iOS export-only Home disables connecting',
+    (tester) async {
+      SharedPreferences.setMockInitialValues(<String, Object>{
+        'onboarding_complete': true,
+        'update_checks_enabled': false,
+      });
+      final engine = FakeEngineClient();
+      await tester.pumpWidget(UsqueBootstrap(engine: engine));
+      await tester.pumpAndSettle();
+      final element = tester.element(
+        find.byKey(const ValueKey('home-ios-export-only')),
+      );
+      expect(element, isNotNull);
+      final controller = tester
+          .widget<HomeScreen>(find.byType(HomeScreen))
+          .controller;
+      expect(controller.iosExportOnly, isTrue);
+      expect(controller.connectionActionEnabled, isFalse);
+      await controller.connectOrDisconnect();
+      await tester.pumpAndSettle();
+      expect(engine.calls.where((call) => call == 'connect'), isEmpty);
+      expect(find.text('Connect'), findsNothing);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+  );
+
   testWidgets('typing a WARP license key enables Finish setup', (tester) async {
     SharedPreferences.setMockInitialValues(<String, Object>{});
     await tester.pumpWidget(UsqueBootstrap(engine: FakeEngineClient()));

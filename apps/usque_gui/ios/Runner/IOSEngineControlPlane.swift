@@ -71,6 +71,11 @@ final class IOSEngineControlPlane: NSObject, FlutterPlugin, FlutterStreamHandler
   private static let activeProfileKey = "io.github.georgexie2333.usque.engine.active-profile.v1"
   private static let runtimeProfileKey = "io.github.georgexie2333.usque.engine.runtime-profile.v1"
   private static let identityService = "io.github.georgexie2333.usque.warp-identities"
+  /// App-private Keychain service used only when the Network Extension cannot
+  /// run (for example a free Apple ID re-signing the app with new identifiers),
+  /// so the shared access group is unavailable. Items stored here never reach
+  /// the Packet Tunnel; they only back third-party configuration exports.
+  private static let exportOnlyIdentityService = "io.github.georgexie2333.usque.warp-identities.export-only"
   private static let defaults = UserDefaults(suiteName: "group.io.github.georgexie2333.usque")!
 
   private var eventSink: FlutterEventSink?
@@ -78,6 +83,7 @@ final class IOSEngineControlPlane: NSObject, FlutterPlugin, FlutterStreamHandler
   private var pendingDiagnosticsResult: FlutterResult?
   private var pendingDiagnosticsTemporaryURL: URL?
   private var wireguardExportInFlight = false
+  private var clientExportInFlight = false
   private let lifecycleStateQueue = DispatchQueue(
     label: "io.github.georgexie2333.usque.engine.lifecycle"
   )
@@ -133,7 +139,11 @@ final class IOSEngineControlPlane: NSObject, FlutterPlugin, FlutterStreamHandler
     case "exportDiagnostics":
       exportDiagnostics(call.arguments, result: result)
     case "exportWarpWireguardConfig":
-      exportWarpWireguardConfig(result: result)
+      exportWarpWireguardConfig(call.arguments, result: result)
+    case "exportClientConfig":
+      exportClientConfig(call.arguments, result: result)
+    case "getExportAvailability":
+      result(exportAvailability())
     case "provisionIdentity":
       var args = call.arguments as? [String: Any] ?? [:]
       args["operation_id"] = UUID().uuidString.lowercased()
@@ -241,65 +251,220 @@ final class IOSEngineControlPlane: NSObject, FlutterPlugin, FlutterStreamHandler
   /// Generates a fresh WARP WireGuard configuration and hands it to the share
   /// sheet as a .conf file, so it can be imported into the WireGuard app.
   /// This works without the Network Extension entitlement (free signing).
-  private func exportWarpWireguardConfig(result: @escaping FlutterResult) {
+  /// With `follow_profile`, the active profile's MTU, DNS, IPv4-only policy and
+  /// a WireGuard-compatible port (500/1701/2408/4500) are applied.
+  private func exportWarpWireguardConfig(_ arguments: Any?, result: @escaping FlutterResult) {
     guard !wireguardExportInFlight else {
       result(FlutterError(code: "WIREGUARD_EXPORT_IN_PROGRESS", message: "A WireGuard configuration is already being generated.", details: nil))
       return
     }
+    let followProfile = (arguments as? [String: Any])?["follow_profile"] as? Bool == true
+    var profileData: Data?
+    if followProfile {
+      guard let data = Self.activeProfileJSON() else {
+        result(FlutterError(code: "EXPORT_PROFILE_INVALID", message: "The active profile could not be read.", details: nil))
+        return
+      }
+      profileData = data
+    }
     wireguardExportInFlight = true
     DispatchQueue.global(qos: .userInitiated).async {
       var output = UsqueMacosBuffer(data: nil, len: 0)
-      let status = usque_macos_generate_warp_wireguard_config(&output)
+      let status: Int32
+      if let profileData {
+        status = profileData.withUnsafeBytes { raw -> Int32 in
+          let bytes = raw.bindMemory(to: UInt8.self)
+          return usque_macos_generate_warp_wireguard_config_for_profile(bytes.baseAddress, profileData.count, &output)
+        }
+      } else {
+        status = usque_macos_generate_warp_wireguard_config(&output)
+      }
       defer { usque_macos_buffer_free(output) }
       guard status == 0, let pointer = output.data, output.len > 0, output.len <= 16 * 1024 else {
         DispatchQueue.main.async {
           self.wireguardExportInFlight = false
-          result(FlutterError(code: "WIREGUARD_GENERATION_FAILED", message: "The WireGuard configuration could not be generated. Check the network connection and try again.", details: nil))
+          if status == -2 {
+            result(FlutterError(code: "EXPORT_PROFILE_INVALID", message: "The active profile cannot be exported.", details: nil))
+          } else {
+            result(FlutterError(code: "WIREGUARD_GENERATION_FAILED", message: "The WireGuard configuration could not be generated. Check the network connection and try again.", details: nil))
+          }
         }
         return
       }
       var configuration = Data(bytes: pointer, count: output.len)
       memset(pointer, 0, output.len)
-      let directory = FileManager.default.temporaryDirectory
-        .appendingPathComponent("wireguard-\(UUID().uuidString)", isDirectory: true)
-      let url = directory.appendingPathComponent("usque-warp.conf")
-      do {
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        try configuration.write(to: url, options: [.atomic, .completeFileProtection])
-      } catch {
-        configuration.resetBytes(in: 0..<configuration.count)
-        try? FileManager.default.removeItem(at: directory)
+      self.shareSecretFile(configuration, fileName: "usque-warp.conf") { value in
+        self.wireguardExportInFlight = false
+        result(value)
+      }
+      configuration.resetBytes(in: 0..<configuration.count)
+    }
+  }
+
+  /// Which exports can run now. Never returns key material.
+  private func exportAvailability() -> [String: Any] {
+    let profileID = Self.defaults.string(forKey: Self.activeProfileKey)
+      ?? (Self.loadProfiles().first?["id"] as? String ?? "")
+    var identity = readExportIdentity(profileID: profileID)
+    let ready = identity != nil
+    if identity != nil { identity!.resetBytes(in: 0..<identity!.count) }
+    identity = nil
+    return [
+      "vpn_available": IOSVPNControlPlane.runtimeActivationAllowed,
+      "identity_ready": ready,
+      "profile_id": profileID,
+    ]
+  }
+
+  /// Builds a Stash YAML, Shadowrocket link or Hiddify link from the active
+  /// profile and its stored WARP identity, then shares it or copies it to the
+  /// clipboard (local-only, expiring). The secret never crosses into Dart.
+  private func exportClientConfig(_ arguments: Any?, result: @escaping FlutterResult) {
+    guard !clientExportInFlight else {
+      result(FlutterError(code: "EXPORT_IN_PROGRESS", message: "An export is already running.", details: nil))
+      return
+    }
+    guard let args = arguments as? [String: Any],
+      let kindName = args["kind"] as? String,
+      let action = args["action"] as? String,
+      ["share", "copy"].contains(action)
+    else {
+      result(FlutterError(code: "EXPORT_REQUEST_INVALID", message: "The export request is invalid.", details: nil))
+      return
+    }
+    let kind: UInt32
+    let fileName: String
+    switch kindName {
+    case "stash":
+      kind = 1
+      fileName = "usque-ios-stash.yaml"
+    case "shadowrocket":
+      kind = 2
+      fileName = "usque-ios-shadowrocket.txt"
+    case "hiddify":
+      kind = 3
+      fileName = "usque-ios-hiddify.txt"
+    default:
+      result(FlutterError(code: "EXPORT_REQUEST_INVALID", message: "The export request is invalid.", details: nil))
+      return
+    }
+    guard let profileID = Self.defaults.string(forKey: Self.activeProfileKey)
+      ?? (Self.loadProfiles().first?["id"] as? String),
+      let profileData = Self.activeProfileJSON()
+    else {
+      result(FlutterError(code: "EXPORT_PROFILE_INVALID", message: "The active profile could not be read.", details: nil))
+      return
+    }
+    guard var identity = readExportIdentity(profileID: profileID) else {
+      result(FlutterError(code: "WARP_IDENTITY_MISSING", message: "Register a WARP identity before exporting.", details: nil))
+      return
+    }
+    clientExportInFlight = true
+    DispatchQueue.global(qos: .userInitiated).async {
+      var output = UsqueMacosBuffer(data: nil, len: 0)
+      let status = identity.withUnsafeBytes { identityRaw -> Int32 in
+        profileData.withUnsafeBytes { profileRaw -> Int32 in
+          let identityBytes = identityRaw.bindMemory(to: UInt8.self)
+          let profileBytes = profileRaw.bindMemory(to: UInt8.self)
+          return usque_macos_export_masque_client_config(
+            identityBytes.baseAddress, identity.count,
+            profileBytes.baseAddress, profileData.count,
+            kind, &output
+          )
+        }
+      }
+      identity.resetBytes(in: 0..<identity.count)
+      defer { usque_macos_buffer_free(output) }
+      guard status == 0, let pointer = output.data, output.len > 0, output.len <= 16 * 1024 else {
         DispatchQueue.main.async {
-          self.wireguardExportInFlight = false
-          result(FlutterError(code: "WIREGUARD_EXPORT_FAILED", message: "The WireGuard configuration could not be written.", details: nil))
+          self.clientExportInFlight = false
+          switch status {
+          case -2:
+            result(FlutterError(code: "EXPORT_PROFILE_INVALID", message: "The active profile cannot be exported.", details: nil))
+          case -3:
+            result(FlutterError(code: "WARP_IDENTITY_INVALID", message: "The saved WARP identity could not be used.", details: nil))
+          default:
+            result(FlutterError(code: "EXPORT_FAILED", message: "The configuration could not be created.", details: nil))
+          }
         }
         return
       }
-      configuration.resetBytes(in: 0..<configuration.count)
-      DispatchQueue.main.async {
-        guard let presenter = self.topmostViewController() else {
-          try? FileManager.default.removeItem(at: directory)
-          self.wireguardExportInFlight = false
-          result(FlutterError(code: "WIREGUARD_EXPORT_UNAVAILABLE", message: "The share sheet is unavailable.", details: nil))
-          return
+      var configuration = Data(bytes: pointer, count: output.len)
+      memset(pointer, 0, output.len)
+      if action == "copy" {
+        let text = String(decoding: configuration, as: UTF8.self)
+        configuration.resetBytes(in: 0..<configuration.count)
+        DispatchQueue.main.async {
+          // Local-only so Universal Clipboard never syncs it; expires after
+          // five minutes so the key does not linger on the pasteboard.
+          UIPasteboard.general.setItems(
+            [["public.utf8-plain-text": text]],
+            options: [
+              .localOnly: true,
+              .expirationDate: Date().addingTimeInterval(300),
+            ]
+          )
+          self.clientExportInFlight = false
+          result("copied")
         }
-        let sheet = UIActivityViewController(activityItems: [url], applicationActivities: nil)
-        var finished = false
-        sheet.completionWithItemsHandler = { _, completed, _, _ in
-          guard !finished else { return }
-          finished = true
-          try? FileManager.default.removeItem(at: directory)
-          self.wireguardExportInFlight = false
-          result(completed ? "shared" : nil)
-        }
-        if let popover = sheet.popoverPresentationController {
-          popover.sourceView = presenter.view
-          popover.sourceRect = CGRect(x: presenter.view.bounds.midX, y: presenter.view.bounds.midY, width: 0, height: 0)
-          popover.permittedArrowDirections = []
-        }
-        presenter.present(sheet, animated: true)
+        return
       }
+      self.shareSecretFile(configuration, fileName: fileName) { value in
+        self.clientExportInFlight = false
+        result(value)
+      }
+      configuration.resetBytes(in: 0..<configuration.count)
     }
+  }
+
+  /// Writes a secret to a protected temporary file, presents the share sheet
+  /// and removes the file when the sheet closes. Call from a background queue.
+  private func shareSecretFile(_ data: Data, fileName: String, completion: @escaping (Any?) -> Void) {
+    let directory = FileManager.default.temporaryDirectory
+      .appendingPathComponent("export-\(UUID().uuidString)", isDirectory: true)
+    let url = directory.appendingPathComponent(fileName)
+    do {
+      try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+      try data.write(to: url, options: [.atomic, .completeFileProtection])
+    } catch {
+      try? FileManager.default.removeItem(at: directory)
+      DispatchQueue.main.async {
+        completion(FlutterError(code: "EXPORT_WRITE_FAILED", message: "The configuration could not be written.", details: nil))
+      }
+      return
+    }
+    DispatchQueue.main.async {
+      guard let presenter = self.topmostViewController() else {
+        try? FileManager.default.removeItem(at: directory)
+        completion(FlutterError(code: "EXPORT_UNAVAILABLE", message: "The share sheet is unavailable.", details: nil))
+        return
+      }
+      let sheet = UIActivityViewController(activityItems: [url], applicationActivities: nil)
+      var finished = false
+      sheet.completionWithItemsHandler = { _, completed, _, _ in
+        guard !finished else { return }
+        finished = true
+        try? FileManager.default.removeItem(at: directory)
+        completion(completed ? "shared" : nil)
+      }
+      if let popover = sheet.popoverPresentationController {
+        popover.sourceView = presenter.view
+        popover.sourceRect = CGRect(x: presenter.view.bounds.midX, y: presenter.view.bounds.midY, width: 0, height: 0)
+        popover.permittedArrowDirections = []
+      }
+      presenter.present(sheet, animated: true)
+    }
+  }
+
+  private static func activeProfileJSON() -> Data? {
+    let profiles = loadProfiles()
+    let activeID = defaults.string(forKey: activeProfileKey)
+    guard let profile = profiles.first(where: { ($0["id"] as? String) == activeID }) ?? profiles.first,
+      JSONSerialization.isValidJSONObject(profile),
+      let data = try? JSONSerialization.data(withJSONObject: profile, options: [.sortedKeys]),
+      data.count <= 64 * 1024
+    else { return nil }
+    return data
   }
 
   private func topmostViewController() -> UIViewController? {
@@ -1020,7 +1185,6 @@ final class IOSEngineControlPlane: NSObject, FlutterPlugin, FlutterStreamHandler
         return usque_macos_validate_warp_identity(bytes.baseAddress, identity.count) == 0
       }
       let storeStatus = isValid ? self.saveIdentity(identity, profileID: profileID) : errSecParam
-      UsqueSharedKeychainGroup.recordStore(storeStatus)
       identity.resetBytes(in: 0..<identity.count)
       guard storeStatus == errSecSuccess else {
         let code = storeStatus == errSecMissingEntitlement ? "IDENTITY_KEYCHAIN_UNAVAILABLE" : "IDENTITY_STORAGE_FAILED"
@@ -1036,25 +1200,63 @@ final class IOSEngineControlPlane: NSObject, FlutterPlugin, FlutterStreamHandler
   }
 
   private func hasValidIdentity(_ profileID: String) -> Bool {
-    guard let accessGroup = Self.keychainAccessGroup else { return false }
-    let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
-                                kSecAttrService as String: Self.identityService,
-                                kSecAttrAccount as String: profileID.lowercased(),
-                                kSecAttrAccessGroup as String: accessGroup,
-                                kSecReturnData as String: true, kSecMatchLimit as String: kSecMatchLimitOne]
-    var item: CFTypeRef?
-    guard SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess,
-          var data = item as? Data, data.count <= 32 * 1024 else { return false }
+    guard var data = readExportIdentity(profileID: profileID) else { return false }
     let valid = data.withUnsafeBytes { raw -> Bool in
       let bytes = raw.bindMemory(to: UInt8.self)
       return usque_macos_validate_warp_identity(bytes.baseAddress, data.count) == 0
     }
     data.resetBytes(in: 0..<data.count)
-    item = nil
     return valid
   }
 
+  /// True only when this build cannot run the Packet Tunnel at all. The normal
+  /// path keeps requiring the shared access group.
+  private static var exportOnlyStorageAllowed: Bool {
+    !IOSVPNControlPlane.runtimeActivationAllowed
+  }
+
+  /// Reads the shared-group identity, or the app-private export-only copy
+  /// when the tunnel is unavailable. Never used to start the tunnel.
+  private func readExportIdentity(profileID: String) -> Data? {
+    guard UUID(uuidString: profileID) != nil else { return nil }
+    if let shared = readIdentity(profileID: profileID) { return shared }
+    guard Self.exportOnlyStorageAllowed else { return nil }
+    let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
+                                kSecAttrService as String: Self.exportOnlyIdentityService,
+                                kSecAttrAccount as String: profileID.lowercased(),
+                                kSecReturnData as String: true, kSecMatchLimit as String: kSecMatchLimitOne]
+    var item: CFTypeRef?
+    guard SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess,
+          let data = item as? Data, !data.isEmpty, data.count <= 32 * 1024 else { return nil }
+    item = nil
+    return data
+  }
+
+  private func saveExportOnlyIdentity(_ identity: Data, profileID: String) -> OSStatus {
+    let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
+                                kSecAttrService as String: Self.exportOnlyIdentityService,
+                                kSecAttrAccount as String: profileID.lowercased()]
+    let attributes: [String: Any] = [kSecValueData as String: identity,
+                                     kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly]
+    let update = SecItemUpdate(query as CFDictionary, attributes as CFDictionary)
+    guard update == errSecItemNotFound else { return update }
+    var add = query
+    for (key, value) in attributes { add[key] = value }
+    return SecItemAdd(add as CFDictionary, nil)
+  }
+
   private func saveIdentity(_ identity: Data, profileID: String) -> OSStatus {
+    let shared = saveSharedIdentity(identity, profileID: profileID)
+    UsqueSharedKeychainGroup.recordStore(shared)
+    // Fall back to app-private storage only when the shared group itself is
+    // unavailable and the tunnel cannot run anyway (export-only builds).
+    guard [errSecMissingEntitlement, errSecNoAccessForItem].contains(shared),
+      Self.exportOnlyStorageAllowed
+    else { return shared }
+    return saveExportOnlyIdentity(identity, profileID: profileID)
+  }
+
+  private func saveSharedIdentity(_ identity: Data, profileID: String) -> OSStatus {
     guard let accessGroup = Self.keychainAccessGroup else { return errSecMissingEntitlement }
     let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
                                 kSecAttrService as String: Self.identityService,
@@ -1070,6 +1272,10 @@ final class IOSEngineControlPlane: NSObject, FlutterPlugin, FlutterStreamHandler
   }
 
   private func deleteIdentity(profileID: String) {
+    let exportOnly: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
+                                     kSecAttrService as String: Self.exportOnlyIdentityService,
+                                     kSecAttrAccount as String: profileID.lowercased()]
+    SecItemDelete(exportOnly as CFDictionary)
     guard let accessGroup = Self.keychainAccessGroup else { return }
     let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
                                 kSecAttrService as String: Self.identityService,

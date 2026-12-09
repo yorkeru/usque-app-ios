@@ -58,6 +58,7 @@ typedef _OnboardingView = ({
   InitialIdentityState? identity,
   String? error,
   LocalePreference locale,
+  bool iosExportOnly,
 });
 
 class _OnboardingScreenState extends State<OnboardingScreen>
@@ -275,6 +276,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
         identity: controller.initialIdentityState,
         error: controller.lastError,
         locale: controller.localePreference,
+        iosExportOnly: controller.iosExportOnly,
       ),
       builder: (context, view) {
         var step = view.step;
@@ -521,6 +523,20 @@ class _OnboardingScreenState extends State<OnboardingScreen>
                     ],
                   ),
           ),
+          if (_step == _stepCount - 1 &&
+              defaultTargetPlatform == TargetPlatform.iOS &&
+              widget.controller.iosExportOnly) ...<Widget>[
+            const SizedBox(height: 12),
+            _IosSkipVpnSetup(
+              chinese: strings.languageCode == 'zh',
+              enabled:
+                  widget.controller.onboardingTermsAccepted &&
+                  !widget.controller.busy &&
+                  !widget.controller.onboardingOperationPending,
+              onSkip: () =>
+                  unawaited(widget.controller.skipOnboardingForExport()),
+            ),
+          ],
           if (!layout.pinned) ...<Widget>[const SizedBox(height: 28), footer],
         ],
       ),
@@ -1704,6 +1720,52 @@ class _IdentityStep extends StatelessWidget {
             },
           ),
         ],
+      ],
+    );
+  }
+}
+
+/// iOS builds that cannot run the Packet Tunnel (for example a free Apple ID
+/// through SideStore) may enter the app without finishing VPN setup. The
+/// main screen then offers configuration exports instead of a connect switch.
+class _IosSkipVpnSetup extends StatelessWidget {
+  const _IosSkipVpnSetup({
+    required this.chinese,
+    required this.enabled,
+    required this.onSkip,
+  });
+
+  final bool chinese;
+  final bool enabled;
+  final VoidCallback onSkip;
+
+  String _t(String zh, String en) => chinese ? zh : en;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        Text(
+          _t(
+            '当前签名无法使用网络扩展，usque-ios 不能自己开启 VPN。可以先跳过，进入主界面导出 Stash、Shadowrocket、Hiddify 或 WireGuard 配置（导出时会按需注册 WARP 身份）。',
+            'This signature cannot use the Network Extension, so usque-ios cannot start a VPN itself. You can skip for now and export configurations for Stash, Shadowrocket, Hiddify or WireGuard from the main screen (a WARP identity is registered when needed).',
+          ),
+          style: theme.textTheme.bodySmall,
+        ),
+        const SizedBox(height: 6),
+        Align(
+          alignment: AlignmentDirectional.centerEnd,
+          child: TextButton.icon(
+            key: const ValueKey('onboarding-ios-skip-vpn'),
+            onPressed: enabled ? onSkip : null,
+            icon: const Icon(LucideIcons.skipForward),
+            label: Text(
+              _t('跳过 VPN 设置，进入主界面', 'Skip VPN setup and open the app'),
+            ),
+          ),
+        ),
       ],
     );
   }
