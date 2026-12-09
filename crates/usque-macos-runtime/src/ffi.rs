@@ -241,6 +241,100 @@ pub unsafe extern "C" fn usque_macos_generate_warp_wireguard_config(out: *mut Bu
     unsafe { output(out, configuration.as_bytes().to_vec()) }
 }
 
+/// Enroll a fresh WARP WireGuard device and return its wg-quick configuration
+/// adjusted to the app's profile where WireGuard can follow it (MTU, DNS,
+/// IPv4-only policy, endpoint port 500/1701/2408/4500). SNI, HTTP version and
+/// MASQUE endpoints do not apply to WireGuard and are left out.
+///
+/// # Safety
+/// `profile` must point to `profile_len` readable bytes and `out` to a
+/// writable buffer descriptor. The caller zeroes and frees the output.
+#[cfg(feature = "wireguard")]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn usque_macos_generate_warp_wireguard_config_for_profile(
+    profile: *const u8,
+    profile_len: usize,
+    out: *mut Buffer,
+) -> i32 {
+    if out.is_null() {
+        return -1;
+    }
+    // SAFETY: the caller guarantees `profile` points to `profile_len` readable
+    // bytes for this call; `bytes` rejects null pointers and oversized lengths.
+    let Some(profile) = (unsafe { bytes(profile, profile_len, 64 * 1024) }) else {
+        return -1;
+    };
+    let Ok(settings) = crate::client_export::settings_from_flutter_profile(profile) else {
+        return -2;
+    };
+    let Ok(runtime) = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+    else {
+        return -4;
+    };
+    let cancel = tokio_util::sync::CancellationToken::new();
+    let Ok(secrets) = runtime.block_on(
+        usque_transport::warp_wireguard::generate_standalone_config(&cancel),
+    ) else {
+        return -5;
+    };
+    let base = Zeroizing::new(secrets.configuration.clone());
+    let Ok(configuration) = crate::client_export::adapt_wireguard_config(&base, &settings) else {
+        return -5;
+    };
+    if configuration.is_empty() || configuration.len() > 16 * 1024 {
+        return -5;
+    }
+    // SAFETY: `out` is non-null and supplied by the native caller under this
+    // function's ABI.
+    unsafe { output(out, configuration.as_bytes().to_vec()) }
+}
+
+/// Build a third-party MASQUE client configuration (1 = Stash YAML,
+/// 2 = Shadowrocket masque:// link, 3 = Hiddify masque:// link) from a stored
+/// portable identity and the flat profile. Never logs or echoes input.
+///
+/// # Safety
+/// `identity` and `profile` must point to their readable byte ranges for this
+/// call only; `out` must be a writable buffer descriptor. The caller zeroes
+/// the identity input and zeroes and frees the output.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn usque_macos_export_masque_client_config(
+    identity: *const u8,
+    identity_len: usize,
+    profile: *const u8,
+    profile_len: usize,
+    kind: u32,
+    out: *mut Buffer,
+) -> i32 {
+    if out.is_null() {
+        return -1;
+    }
+    let Some(kind) = crate::client_export::ClientExportKind::from_code(kind) else {
+        return -1;
+    };
+    // SAFETY: the caller guarantees readable bounded input for this call.
+    let Some(identity) = (unsafe { bytes(identity, identity_len, 32 * 1024) }) else {
+        return -3;
+    };
+    // SAFETY: the caller guarantees readable bounded input for this call.
+    let Some(profile) = (unsafe { bytes(profile, profile_len, 64 * 1024) }) else {
+        return -2;
+    };
+    let Ok(settings) = crate::client_export::settings_from_flutter_profile(profile) else {
+        return -2;
+    };
+    let configuration = match crate::client_export::masque_client_config(identity, &settings, kind)
+    {
+        Ok(configuration) => configuration,
+        Err(crate::client_export::ExportError::InvalidProfile) => return -2,
+        Err(_) => return -3,
+    };
+    // SAFETY: `out` is non-null and supplied by the native caller.
+    unsafe { output(out, configuration.as_bytes().to_vec()) }
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct IosRegistrationRequest {
@@ -952,6 +1046,57 @@ mod packet_tests {
             unsafe { usque_macos_validate_warp_identity(oversized.as_ptr(), oversized.len()) },
             -1
         );
+    }
+
+    #[test]
+    fn client_export_ffi_rejects_bad_kind_profile_and_identity() {
+        let profile = br#"{"endpoint_v4":"162.159.198.2","endpoint_v6":"","endpoint_port":443,"sni":"speed.cloudflare.com","mtu":1280,"dns_v4":"1.1.1.1","dns_v6":""}"#;
+        let identity = b"not-a-warp-identity";
+        let mut output = Buffer::default();
+        assert_eq!(
+            // SAFETY: both slices are live for the call and output is exclusively borrowed.
+            unsafe {
+                usque_macos_export_masque_client_config(
+                    identity.as_ptr(),
+                    identity.len(),
+                    profile.as_ptr(),
+                    profile.len(),
+                    9,
+                    &mut output,
+                )
+            },
+            -1
+        );
+        let bad_profile = br#"{"endpoint_v4":"","endpoint_v6":"","endpoint_port":443}"#;
+        assert_eq!(
+            // SAFETY: both slices are live for the call and output is exclusively borrowed.
+            unsafe {
+                usque_macos_export_masque_client_config(
+                    identity.as_ptr(),
+                    identity.len(),
+                    bad_profile.as_ptr(),
+                    bad_profile.len(),
+                    1,
+                    &mut output,
+                )
+            },
+            -2
+        );
+        assert_eq!(
+            // SAFETY: both slices are live for the call and output is exclusively borrowed.
+            unsafe {
+                usque_macos_export_masque_client_config(
+                    identity.as_ptr(),
+                    identity.len(),
+                    profile.as_ptr(),
+                    profile.len(),
+                    2,
+                    &mut output,
+                )
+            },
+            -3
+        );
+        assert!(output.data.is_null());
     }
 
     #[test]

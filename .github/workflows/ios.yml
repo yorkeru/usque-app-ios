@@ -124,6 +124,8 @@ jobs:
               _usque_macos_register_ios_consumer_identity \
               _usque_macos_validate_warp_identity \
               _usque_macos_generate_warp_wireguard_config \
+              _usque_macos_generate_warp_wireguard_config_for_profile \
+              _usque_macos_export_masque_client_config \
               _usque_macos_ios_session_configuration_json \
               _usque_macos_buffer_free; do
               if ! grep -Fq "$symbol" "$SYMBOL_FILE"; then
