@@ -31,9 +31,9 @@ Network Extension 以及 Rust runtime 的 iOS C ABI。
 
 ## 下载真机验收 IPA
 
-**最新 iOS 真机验收 IPA r8（不是可用 VPN，尚未完成真机验收）：**[下载无签名 r8 测试 IPA](https://github.com/yorkeru/usque-app-ios/releases/download/ios-self-sign-test-2026-12-09-r8/usque-ios-device-test-2026-12-09-r8.ipa)。SHA-256：`b0c3cae405f21ec6b889192339773cbabfa3e97cea2dc401d9aa091c9f380fce`。r8（标签 `ios-self-sign-test-2026-12-09-r8`，来自拉取请求 #2 的提交 `0aac980`）取代 r7 及更早版本；请勿安装更早的测试版。r8 构建于改名之前，文件名与主屏幕名称（**usque-ios TEST**）仍为小写；下一个测试版名为 **Usque-ios TEST**。
+**最新 iOS 真机验收 IPA r10（不是可用 VPN，尚未完成真机验收）：**[下载无签名 r10 测试 IPA](https://github.com/yorkeru/usque-app-ios/releases/download/ios-self-sign-test-2026-12-11-r10/Usque-ios-device-test-2026-12-11-r10.ipa)。SHA-256：`3cde67c497a764be25ffb0f34a4bb774c2669ccf3a8f6f55c22ad6b72bebc3ac`。r10（标签 `ios-self-sign-test-2026-12-11-r10`，来自拉取请求 #2 的提交 `f5ef72e`）取代 r9 及更早版本；请勿安装更早的测试版。主屏幕名称为 **Usque-ios TEST**。
 
-r8 已解包核验 Runner 与 Packet Tunnel 版本相同（`0.3.5`、build `32`），Bundle ID 未改动（[iOS 构建记录](https://github.com/yorkeru/usque-app-ios/actions/runs/48277135289)）。它未签名。用付费 Apple 开发者团队、保持 Bundle ID 不变并获得 Packet Tunnel entitlement、App Group 与共享 Keychain 组后，可以尝试建立隧道做计划中的真机验收。若用免费 Apple ID 签名（例如通过 SideStore），网络扩展无法运行；此时 r8 提供下文所述的配置导出。IPv4/IPv6 流量、DNS/泄漏、停止/重连、切网与睡眠恢复仍未验证，请勿依赖它保护日常流量。
+r10 已解包核验 Runner 与 Packet Tunnel 版本相同（`0.3.5`、build `32`），Bundle ID 未改动（[iOS 构建记录](https://github.com/yorkeru/usque-app-ios/actions/runs/48582882859)）。它未签名。用付费 Apple 开发者团队、保持 Bundle ID 不变并获得 Packet Tunnel entitlement、App Group 与共享 Keychain 组后，可以尝试建立隧道做计划中的真机验收。若用免费 Apple ID 签名（例如通过 SideStore），网络扩展无法运行；此时 r10 提供下文所述的配置导出。IPv4/IPv6 流量、DNS/泄漏、停止/重连、切网与睡眠恢复仍未验证，请勿依赖它保护日常流量。
 
 所有测试版见 [GitHub Releases](https://github.com/yorkeru/usque-app-ios/releases)。
 签名前请核对 SHA-256。
@@ -41,7 +41,7 @@ r8 已解包核验 Runner 与 Packet Tunnel 版本相同（`0.3.5`、build `32`�
 ## 不能开 VPN 时：导出配置
 
 > [!NOTE]
-> 导出功能首次包含在 r8 中。下文“仅导出模式修复”中的内容将包含在**下一个**测试版中。
+> 导出功能首次包含在 r8 中。下文“仅导出模式修复”中的内容已包含在 r10 中。
 > 以上均未在 iPhone 真机验证。
 
 免费 Apple ID（SideStore 等）拿不到网络扩展 entitlement，还会改写 Bundle ID，
@@ -70,7 +70,7 @@ r8 已解包核验 Runner 与 Packet Tunnel 版本相同（`0.3.5`、build `32`�
 - **导出内容请勿外传。** 每个导出都包含私钥。复制的内容只留在本机，5 分钟后从剪贴板
   自动清除。
 
-### 仅导出模式修复（下一个测试版）
+### 仅导出模式修复（r9 与 r10）
 
 - 跳过 VPN 设置后不再到处显示错误：Packet Tunnel 无法运行时，App 不再读取 VPN 状态。
 - **设置 › 连接保护 › 高级 › 应用修改** 现在只保存设置、不重启任何连接，导出会读取
@@ -79,6 +79,8 @@ r8 已解包核验 Runner 与 Packet Tunnel 版本相同（`0.3.5`、build `32`�
   隧道显示为 VPN，而不是“虚拟网卡（TUN）”。
 - iOS 上隐藏桌面与 Android 专用项目：登录系统时启动、按国家/地区直连、清除所有数据、
   诊断连接检查以及应用内更新。设置中的 **测试版下载（GitHub）** 改为打开本仓库的 Releases。
+- 高级设置不再显示上游“请更新 Usque”提示。iOS 用不了的选项在仅导出模式下隐藏，VPN 可运行时
+  锁定并显示 iOS 版说明。拥塞控制与 TLS 指纹会传给隧道（未经真机验证）。
 
 ## 自签名
 
