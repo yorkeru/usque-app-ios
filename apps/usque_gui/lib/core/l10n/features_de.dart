@@ -290,7 +290,7 @@ const Map<String, String> kNetworkQualityDe = <String, String>{
 
 const Map<String, String> kWindowsRecoveryDe = <String, String>{
   'WINDOWS_DEVICE_REUSE_UNSUPPORTED':
-      'Usque-ioss Verbindungskomponenten müssen gemeinsam aktualisiert werden. Suche unter Einstellungen nach Updates. Es wurde keine neue VPN-Verbindung gestartet.',
+      'Die Verbindungskomponenten von Usque-ios müssen gemeinsam aktualisiert werden. Suche unter Einstellungen nach Updates. Es wurde keine neue VPN-Verbindung gestartet.',
   'WINDOWS_DEVICE_RECOVERY_REQUIRED':
       'Die vorherige VPN-Verbindung ist noch nicht vollständig bereinigt. Beende Usque-ios vollständig und öffne es erneut. Hilft das nicht, öffne Diagnose.',
   'WINDOWS_RECOVERY_FAILED':

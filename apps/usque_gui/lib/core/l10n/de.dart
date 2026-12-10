@@ -549,7 +549,7 @@ const Map<String, String> kDeCatalog = <String, String>{
   'diag_check_protection_recovery_journal': 'Wiederherstellungsjournal',
   'diag_fail_ENGINE_UNAVAILABLE': 'Usque-ios-Verbindungsdienst nicht verfügbar',
   'diag_fail_AGENT_UNREACHABLE':
-      'Usque-ioss Systemnetzwerkdienst ist nicht erreichbar',
+      'Der Systemnetzwerkdienst von Usque-ios ist nicht erreichbar',
   'diag_fail_VPN_SERVICE_UNAVAILABLE': 'VPN-Dienst nicht verfügbar',
   'diag_fail_PROXY_PORT_IN_USE': 'Proxy-Port belegt',
   'diag_fail_PHYSICAL_IPV4_UNAVAILABLE': 'Physisches IPv4 nicht verfügbar',

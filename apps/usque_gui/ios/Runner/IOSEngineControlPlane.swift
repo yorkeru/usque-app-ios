@@ -529,6 +529,15 @@ final class IOSEngineControlPlane: NSObject, FlutterPlugin, FlutterStreamHandler
     }
   }
 
+  /// The Packet Tunnel hands the profile's congestion control and TLS
+  /// fingerprint to the shared Rust data plane (ios_profile.rs ->
+  /// DataPlaneRuntime), so they are offered whenever that tunnel can run.
+  /// Export-only builds advertise none and hide these options.
+  private static let tunnelCongestionControl: [String] =
+    IOSVPNControlPlane.runtimeActivationAllowed ? ["cubic", "reno", "bbr", "bbr3"] : []
+  private static let tunnelTlsFingerprints: [String] =
+    IOSVPNControlPlane.runtimeActivationAllowed ? ["default", "chrome155"] : []
+
   private static let capabilities: [String: Any] = [
     "vpn": IOSVPNControlPlane.runtimeActivationAllowed, "system_proxy": false, "vpn_gate_tcp": false,
     "chain_profile_import": false, "chain_openvpn_udp": false, "chain_wireguard": false,
@@ -542,8 +551,8 @@ final class IOSEngineControlPlane: NSObject, FlutterPlugin, FlutterStreamHandler
     "vpn_gate_epoch_requests": false, "network_settings_application": false,
     "application_quic_blocking": false, "account_metadata_mutations": false,
     "shared_proxy_auth_application": false, "l4_tcp": false, "l4_tun_tcp": false,
-    "l4_dns_conversion": false, "h3_congestion_control_algorithms": [String](),
-    "tls_fingerprints": [String](), "max_masque_connections": 0,
+    "l4_dns_conversion": false, "h3_congestion_control_algorithms": tunnelCongestionControl,
+    "tls_fingerprints": tunnelTlsFingerprints, "max_masque_connections": 0,
     "l4_masque_connections": false, "network_quality": false,
     "encrypted_direct_dns": false, "encrypted_warp_dns": false,
     "quic_migration": false, "automatic_pmtu": false,

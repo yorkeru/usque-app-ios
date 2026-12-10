@@ -29,6 +29,14 @@ only affects HTTP/3 connections."). The HTTP/2 hint also appears, with the
 selector still enabled, when the live connection uses HTTP/2. Algorithms that
 the Engine does not advertise stay listed but cannot be chosen.
 
+On iOS there is no in-app update, so capability hints never ask for one. The
+iOS bridge advertises all four algorithms only when the Packet Tunnel can run;
+its profile reaches the shared Rust data plane unchanged. Export-only builds
+(no Network Extension entitlement, or capability still unknown) hide the
+selector, together with the TLS fingerprint, MASQUE connection count and other
+tunnel-only options, and keep their saved values. Options the iOS tunnel cannot
+apply are shown locked with an iOS note.
+
 The selector shows the saved preference or unsaved draft, not a claim about the
 live connection. A mismatch with the internal session snapshot is pending until
 the next user session; the running algorithm is not displayed in settings.

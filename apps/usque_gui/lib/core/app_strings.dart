@@ -7,6 +7,7 @@ import 'l10n/catalogs.dart';
 import 'l10n/chain.dart';
 import 'l10n/diagnostics.dart';
 import 'l10n/endpoint_presets.dart';
+import 'l10n/ios_edition.dart';
 import 'l10n/l4.dart';
 import 'l10n/linux_desktop.dart';
 import 'l10n/macos_desktop.dart';
@@ -46,6 +47,10 @@ class AppStrings {
       ? get('account_default_name')
       : account.name;
 
+  /// Note for a tunnel option the iOS Packet Tunnel cannot apply.
+  String get iosVpnOptionUnsupported =>
+      iosUnsupportedNote(catalogId, IosUnsupportedNote.vpnOption);
+
   String get vpnGateUnsupported =>
       get('l4_unsupported').replaceAll('L4', 'VPN Gate');
 
@@ -65,12 +70,14 @@ class AppStrings {
       catalogId.startsWith('zh') ? 'zh' : catalogId.split('_').first;
 
   String get(String key, {TargetPlatform? platform}) {
+    final target = platform ?? defaultTargetPlatform;
+    final iosNote = target == TargetPlatform.iOS
+        ? kIosUnsupportedHintKeys[key]
+        : null;
+    if (iosNote != null) return iosUnsupportedNote(catalogId, iosNote);
     final text = _raw(key);
     return text.contains('{tunnel}')
-        ? text.replaceAll(
-            '{tunnel}',
-            tunnelOutputLabel(platform ?? defaultTargetPlatform),
-          )
+        ? text.replaceAll('{tunnel}', tunnelOutputLabel(target))
         : text;
   }
 

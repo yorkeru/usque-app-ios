@@ -81,8 +81,8 @@ class IosExportText {
 
   /// Advanced settings in export-only mode.
   String get advancedNote => t(
-    '当前签名不能开启 VPN，应用修改只会保存设置，不会重启连接。导出会使用其中的端点、端口、SNI、MTU、WARP DNS、HTTP/3 或 HTTP/2 和 IP 策略；其余选项只对内置 VPN 生效。',
-    'This signature cannot start the VPN, so Apply changes only saves the settings and restarts nothing. Exports use the endpoint, port, SNI, MTU, WARP DNS, HTTP/3 or HTTP/2 and IP policy saved here; the other options only affect the built-in VPN.',
+    '当前签名不能开启 VPN，应用修改只会保存设置，不会重启连接。只对内置 VPN 生效的选项已隐藏；导出会使用这里的端点、端口、SNI、MTU、WARP DNS、HTTP/3 或 HTTP/2 和 IP 策略。',
+    'This signature cannot start the VPN, so Apply changes only saves the settings and restarts nothing. Options that only affect the built-in VPN are hidden; exports use the endpoint, port, SNI, MTU, WARP DNS, HTTP/3 or HTTP/2 and IP policy saved here.',
   );
 
   /// Settings › Connection in export-only mode, where connect, automatic
