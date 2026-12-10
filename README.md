@@ -36,9 +36,9 @@ iOS port; other platforms are maintained upstream.</sub>
 
 ## Download the device-test IPA
 
-**Latest iOS device-test IPA, r8 (not a usable VPN, not yet verified on a real iPhone):** [Download the unsigned r8 test IPA](https://github.com/yorkeru/usque-app-ios/releases/download/ios-self-sign-test-2026-12-09-r8/usque-ios-device-test-2026-12-09-r8.ipa). SHA-256: `b0c3cae405f21ec6b889192339773cbabfa3e97cea2dc401d9aa091c9f380fce`. r8 (tag `ios-self-sign-test-2026-12-09-r8`, commit `0aac980` from pull request #2) supersedes r7 and earlier; do not install older test releases. r8 was built before the rename, so its file name and Home Screen name (**usque-ios TEST**) are still lowercase; the next test build is named **Usque-ios TEST**.
+**Latest iOS device-test IPA, r10 (not a usable VPN, not yet verified on a real iPhone):** [Download the unsigned r10 test IPA](https://github.com/yorkeru/usque-app-ios/releases/download/ios-self-sign-test-2026-12-11-r10/Usque-ios-device-test-2026-12-11-r10.ipa). SHA-256: `3cde67c497a764be25ffb0f34a4bb774c2669ccf3a8f6f55c22ad6b72bebc3ac`. r10 (tag `ios-self-sign-test-2026-12-11-r10`, commit `f5ef72e` from pull request #2) supersedes r9 and earlier; do not install older test releases. Its Home Screen name is **Usque-ios TEST**.
 
-r8 was unpacked and checked for matching Runner/Packet Tunnel versions (`0.3.5`, build `32`) and unchanged Bundle IDs ([iOS build run](https://github.com/yorkeru/usque-app-ios/actions/runs/48277135289)). It is unsigned. With a paid Apple Developer team that keeps the Bundle IDs and grants the Packet Tunnel entitlement, App Group and shared Keychain group, it can attempt a tunnel for planned device checks. Signed with a free Apple ID (for example through SideStore), the Network Extension cannot run; r8 then offers the configuration exports described below. IPv4/IPv6 traffic, DNS/leaks, stop/reconnect, network changes and sleep/wake remain unverified. Do not rely on it to protect everyday traffic.
+r10 was unpacked and checked for matching Runner/Packet Tunnel versions (`0.3.5`, build `32`) and unchanged Bundle IDs ([iOS build run](https://github.com/yorkeru/usque-app-ios/actions/runs/48582882859)). It is unsigned. With a paid Apple Developer team that keeps the Bundle IDs and grants the Packet Tunnel entitlement, App Group and shared Keychain group, it can attempt a tunnel for planned device checks. Signed with a free Apple ID (for example through SideStore), the Network Extension cannot run; r10 then offers the configuration exports described below. IPv4/IPv6 traffic, DNS/leaks, stop/reconnect, network changes and sleep/wake remain unverified. Do not rely on it to protect everyday traffic.
 
 All test builds are listed under
 [GitHub Releases](https://github.com/yorkeru/usque-app-ios/releases). Compare
@@ -47,9 +47,8 @@ the SHA-256 before signing.
 ## Without the VPN: configuration exports
 
 > [!NOTE]
-> The exports first shipped in r8. The fixes listed under *Export-only mode
-> fixes* below are for the **next** test build. None of this has been
-> verified on a real iPhone.
+> The exports first shipped in r8. The *Export-only mode fixes* below are
+> included in r10. None of this has been verified on a real iPhone.
 
 Free Apple IDs (SideStore and similar) cannot get the Network Extension
 entitlement and rewrite the Bundle IDs, so Usque-ios cannot start a VPN
@@ -84,7 +83,7 @@ itself. For that case:
 - **Keep exports private.** Every export contains a private key. Copied text
   stays on this device and expires from the clipboard after five minutes.
 
-### Export-only mode fixes (next test build)
+### Export-only mode fixes (r9 and r10)
 
 - No error banners after skipping VPN setup: the app no longer reads the VPN
   status when the Packet Tunnel cannot run.
@@ -97,6 +96,10 @@ itself. For that case:
   routing, clear all data, diagnostic connection checks and the in-app updater.
   **Test builds on GitHub** in Settings opens this repository's releases
   instead.
+- Advanced settings no longer show upstream "please update Usque" hints.
+  Options iOS cannot use are hidden in export-only mode, or locked with an iOS
+  note when the VPN can run. Congestion control and TLS fingerprint are passed
+  to the tunnel (untested on a device).
 
 ## Self-signing
 
