@@ -691,7 +691,7 @@ def main() -> int:
     )
     require(
         "flutter build ios --simulator --debug --no-pub" in workflow
-        and "flutter build ios --release --no-codesign --no-pub --build-number 32" in workflow,
+        and "flutter build ios --release --no-codesign --no-pub --build-number 33" in workflow,
         "iOS CI must use debug mode for simulator builds and release mode for device builds",
     )
     simulator_version_check = "Verify simulator app and Packet Tunnel version metadata"
