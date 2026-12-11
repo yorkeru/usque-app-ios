@@ -31,9 +31,9 @@ Network Extension 以及 Rust runtime 的 iOS C ABI。
 
 ## 下载真机验收 IPA
 
-**最新 iOS 真机验收 IPA r10（不是可用 VPN，尚未完成真机验收）：**[下载无签名 r10 测试 IPA](https://github.com/yorkeru/usque-app-ios/releases/download/ios-self-sign-test-2026-12-11-r10/Usque-ios-device-test-2026-12-11-r10.ipa)。SHA-256：`3cde67c497a764be25ffb0f34a4bb774c2669ccf3a8f6f55c22ad6b72bebc3ac`。r10（标签 `ios-self-sign-test-2026-12-11-r10`，来自拉取请求 #2 的提交 `f5ef72e`）取代 r9 及更早版本；请勿安装更早的测试版。主屏幕名称为 **Usque-ios TEST**。
+**最新 iOS 真机验收 IPA r11（不是可用 VPN，尚未完成真机验收）：**[下载无签名 r11 测试 IPA](https://github.com/yorkeru/usque-app-ios/releases/download/ios-self-sign-test-2026-12-11-r11/Usque-ios-device-test-2026-12-11-r11.ipa)。SHA-256：`caa10f085ebc9ecba374d6e9e9e781b5600516f9036ec4236e6319bb6252b27f`。r11（标签 `ios-self-sign-test-2026-12-11-r11`，来自拉取请求 #2 的提交 `b9daf59`）取代 r10 及更早版本；请勿安装更早的测试版。主屏幕名称为 **Usque-ios TEST**。r11 只增加诊断：VPN 报错会在屏幕上显示错误码，导出的诊断文件（schema 2）包含 VPN 状态、最后一次断开错误码、Packet Tunnel 失败步骤和配置检查，不含 IP 地址或密钥。
 
-r10 已解包核验 Runner 与 Packet Tunnel 版本相同（`0.3.5`、build `32`），Bundle ID 未改动（[iOS 构建记录](https://github.com/yorkeru/usque-app-ios/actions/runs/48582882859)）。它未签名。用付费 Apple 开发者团队、保持 Bundle ID 不变并获得 Packet Tunnel entitlement、App Group 与共享 Keychain 组后，可以尝试建立隧道做计划中的真机验收。若用免费 Apple ID 签名（例如通过 SideStore），网络扩展无法运行；此时 r10 提供下文所述的配置导出。IPv4/IPv6 流量、DNS/泄漏、停止/重连、切网与睡眠恢复仍未验证，请勿依赖它保护日常流量。
+r11 已解包核验 Runner 与 Packet Tunnel 版本相同（`0.3.5`、build `33`），Bundle ID 未改动（[iOS 构建记录](https://github.com/yorkeru/usque-app-ios/actions/runs/48791254499)）。它未签名。用付费 Apple 开发者团队、保持 Bundle ID 不变并获得 Packet Tunnel entitlement、App Group 与共享 Keychain 组后，可以尝试建立隧道做计划中的真机验收。若用免费 Apple ID 签名（例如通过 SideStore），网络扩展无法运行；此时 r11 提供下文所述的配置导出。IPv4/IPv6 流量、DNS/泄漏、停止/重连、切网与睡眠恢复仍未验证，请勿依赖它保护日常流量。
 
 所有测试版见 [GitHub Releases](https://github.com/yorkeru/usque-app-ios/releases)。
 签名前请核对 SHA-256。
@@ -41,7 +41,7 @@ r10 已解包核验 Runner 与 Packet Tunnel 版本相同（`0.3.5`、build `32`
 ## 不能开 VPN 时：导出配置
 
 > [!NOTE]
-> 导出功能首次包含在 r8 中。下文“仅导出模式修复”中的内容已包含在 r10 中。
+> 导出功能首次包含在 r8 中。下文“仅导出模式修复”中的内容已包含在 r10 与 r11 中。
 > 以上均未在 iPhone 真机验证。
 
 免费 Apple ID（SideStore 等）拿不到网络扩展 entitlement，还会改写 Bundle ID，

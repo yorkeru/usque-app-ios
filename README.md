@@ -36,9 +36,9 @@ iOS port; other platforms are maintained upstream.</sub>
 
 ## Download the device-test IPA
 
-**Latest iOS device-test IPA, r10 (not a usable VPN, not yet verified on a real iPhone):** [Download the unsigned r10 test IPA](https://github.com/yorkeru/usque-app-ios/releases/download/ios-self-sign-test-2026-12-11-r10/Usque-ios-device-test-2026-12-11-r10.ipa). SHA-256: `3cde67c497a764be25ffb0f34a4bb774c2669ccf3a8f6f55c22ad6b72bebc3ac`. r10 (tag `ios-self-sign-test-2026-12-11-r10`, commit `f5ef72e` from pull request #2) supersedes r9 and earlier; do not install older test releases. Its Home Screen name is **Usque-ios TEST**.
+**Latest iOS device-test IPA, r11 (not a usable VPN, not yet verified on a real iPhone):** [Download the unsigned r11 test IPA](https://github.com/yorkeru/usque-app-ios/releases/download/ios-self-sign-test-2026-12-11-r11/Usque-ios-device-test-2026-12-11-r11.ipa). SHA-256: `caa10f085ebc9ecba374d6e9e9e781b5600516f9036ec4236e6319bb6252b27f`. r11 (tag `ios-self-sign-test-2026-12-11-r11`, commit `b9daf59` from pull request #2) supersedes r10 and earlier; do not install older test releases. Its Home Screen name is **Usque-ios TEST**. r11 adds diagnostics only: VPN errors show an error code on screen, and the exported diagnostics file (schema 2) includes VPN status, the last disconnect error code, the Packet Tunnel failure step and a profile check, with no addresses or keys.
 
-r10 was unpacked and checked for matching Runner/Packet Tunnel versions (`0.3.5`, build `32`) and unchanged Bundle IDs ([iOS build run](https://github.com/yorkeru/usque-app-ios/actions/runs/48582882859)). It is unsigned. With a paid Apple Developer team that keeps the Bundle IDs and grants the Packet Tunnel entitlement, App Group and shared Keychain group, it can attempt a tunnel for planned device checks. Signed with a free Apple ID (for example through SideStore), the Network Extension cannot run; r10 then offers the configuration exports described below. IPv4/IPv6 traffic, DNS/leaks, stop/reconnect, network changes and sleep/wake remain unverified. Do not rely on it to protect everyday traffic.
+r11 was unpacked and checked for matching Runner/Packet Tunnel versions (`0.3.5`, build `33`) and unchanged Bundle IDs ([iOS build run](https://github.com/yorkeru/usque-app-ios/actions/runs/48791254499)). It is unsigned. With a paid Apple Developer team that keeps the Bundle IDs and grants the Packet Tunnel entitlement, App Group and shared Keychain group, it can attempt a tunnel for planned device checks. Signed with a free Apple ID (for example through SideStore), the Network Extension cannot run; r11 then offers the configuration exports described below. IPv4/IPv6 traffic, DNS/leaks, stop/reconnect, network changes and sleep/wake remain unverified. Do not rely on it to protect everyday traffic.
 
 All test builds are listed under
 [GitHub Releases](https://github.com/yorkeru/usque-app-ios/releases). Compare
@@ -48,7 +48,7 @@ the SHA-256 before signing.
 
 > [!NOTE]
 > The exports first shipped in r8. The *Export-only mode fixes* below are
-> included in r10. None of this has been verified on a real iPhone.
+> included in r10 and r11. None of this has been verified on a real iPhone.
 
 Free Apple IDs (SideStore and similar) cannot get the Network Extension
 entitlement and rewrite the Bundle IDs, so Usque-ios cannot start a VPN
