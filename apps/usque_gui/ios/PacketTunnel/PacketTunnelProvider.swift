@@ -14,6 +14,12 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
   private static let maximumControlBytes = 2 * 1024 * 1024
   private static let callbackTimeout: TimeInterval = 15
   private static let startupTimeout: TimeInterval = 90
+  /// Privacy-safe outcome records the containing app reads for exported
+  /// diagnostics: numeric codes and fixed runtime identifiers only.
+  static let diagnosticsSuite = "group.io.github.georgexie2333.usque"
+  static let lastOutcomeKey = "io.github.georgexie2333.usque.diagnostics.provider-outcome.v1"
+  static let lastStopKey = "io.github.georgexie2333.usque.diagnostics.provider-stop.v1"
+  private static let runtimeErrorCodeKey = "usque_runtime_error_code"
   private static var deviceTestBuildEnabled: Bool {
     Bundle.main.object(forInfoDictionaryKey: "USQUEDeviceTestBuild") as? String == "YES"
   }
@@ -53,13 +59,16 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
     options: [String: NSObject]?,
     completionHandler: @escaping (Error?) -> Void
   ) {
+    Self.recordOutcome(["outcome": "start_requested"])
     guard Self.deviceTestBuildEnabled else {
+      Self.recordFailure(stage: "start", Self.error(1, "Only the explicitly marked iOS device-test build may start a VPN."))
       completionHandler(Self.error(1, "Only the explicitly marked iOS device-test build may start a VPN."))
       return
     }
     guard usque_macos_protocol_version() == Self.expectedRuntimeProtocolVersion,
       RustPacketFlowBridge.packetIOABISymbolsAreLinked
     else {
+      Self.recordFailure(stage: "start", Self.error(2, "The linked Rust runtime is unsupported."))
       completionHandler(Self.error(2, "The linked Rust runtime is unsupported."))
       return
     }
@@ -68,6 +77,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
       payload.count <= Self.maximumControlBytes,
       let start = Self.validateStartEnvelope(payload)
     else {
+      Self.recordFailure(stage: "start", Self.error(3, "A valid, one-time iOS VPN start request is required."))
       completionHandler(Self.error(3, "A valid, one-time iOS VPN start request is required."))
       return
     }
@@ -78,6 +88,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
       !teardownTimedOut
     else {
       stateLock.unlock()
+      Self.recordFailure(stage: "start", Self.error(4, "An iOS VPN session is already owned by this provider."))
       completionHandler(Self.error(4, "An iOS VPN session is already owned by this provider."))
       return
     }
@@ -120,7 +131,13 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
 
       let (status, reply) = self.submit(envelope, to: handle)
       guard status == 0, reply?["acceptance"] as? String == "accepted" else {
-        self.failAndCleanStart(Self.error(6, "The iOS VPN start request was rejected."))
+        let rejection: String? = (reply?["error_code"] as? String)
+          ?? (status == 0 ? nil : "command_status_\(abs(Int(status)))")
+        self.failAndCleanStart(Self.error(
+          6,
+          "The iOS VPN start request was rejected.",
+          runtimeCode: rejection
+        ))
         return
       }
       self.pollStartup(deadline: Date().addingTimeInterval(Self.startupTimeout))
@@ -131,6 +148,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
     with reason: NEProviderStopReason,
     completionHandler: @escaping () -> Void
   ) {
+    Self.recordStop(reason)
     stateLock.lock()
     stopping = true
     blocked = true
@@ -382,7 +400,11 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
       }
 
     case "failed", "stopped":
-      failAndCleanStart(Self.error(9, "The iOS Rust runtime did not establish a tunnel."))
+      failAndCleanStart(Self.error(
+        9,
+        "The iOS Rust runtime did not establish a tunnel.",
+        runtimeCode: snapshot["error_code"]
+      ))
 
     default:
       guard Date() < deadline else {
@@ -396,6 +418,11 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
   }
 
   private func finishStart(_ error: Error?) {
+    if let error {
+      Self.recordFailure(stage: "start", error)
+    } else {
+      Self.recordOutcome(["outcome": "started"])
+    }
     stateLock.lock()
     let completion = startCompletion
     startCompletion = nil
@@ -410,7 +437,9 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
     let shouldCancel = !stopping && !teardownInProgress && !teardownTimedOut
     stateLock.unlock()
     guard shouldCancel else { return }
-    cancelTunnelWithError(Self.error(11, "The iOS packet bridge failed (\(code))."))
+    let failure = Self.error(11, "The iOS packet bridge failed (\(code)).", runtimeCode: code)
+    Self.recordFailure(stage: "running", failure)
+    cancelTunnelWithError(failure)
   }
 
   private func failAndCleanStart(_ error: Error) {
@@ -605,7 +634,9 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
     defer {
       if output.data != nil { usque_macos_buffer_free(output) }
     }
-    guard status == 0, let pointer = output.data, output.len > 0,
+    // A rejected command (nonzero status) still carries {"error_code": ...};
+    // callers check the status before trusting any other reply field.
+    guard let pointer = output.data, output.len > 0,
       output.len <= Self.maximumControlBytes
     else { return (status, nil) }
     let replyData = Data(bytes: pointer, count: output.len)
@@ -668,7 +699,9 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
       stateLock.unlock()
       bridge?.blockForwardingImmediately()
       if shouldCancel {
-        cancelTunnelWithError(Self.error(12, "iOS network settings timed out."))
+        let failure = Self.error(12, "iOS network settings timed out.")
+        Self.recordFailure(stage: "running", failure)
+        cancelTunnelWithError(failure)
       }
       return false
     }
@@ -884,11 +917,57 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
     return number.uint64Value
   }
 
-  private static func error(_ code: Int, _ message: String) -> Error {
-    NSError(
-      domain: errorDomain,
-      code: code,
-      userInfo: [NSLocalizedDescriptionKey: message]
+  private static func error(_ code: Int, _ message: String, runtimeCode: Any? = nil) -> Error {
+    var userInfo: [String: Any] = [NSLocalizedDescriptionKey: message]
+    if let slug = diagnosticSlug(runtimeCode) {
+      userInfo[runtimeErrorCodeKey] = slug
+      userInfo[NSLocalizedDescriptionKey] = "\(message) [\(slug)]"
+    }
+    return NSError(domain: errorDomain, code: code, userInfo: userInfo)
+  }
+
+  /// Accepts only short lowercase identifiers such as `transport_failed`;
+  /// anything else (addresses, free text) is dropped.
+  static func diagnosticSlug(_ value: Any?) -> String? {
+    guard let text = value as? String, !text.isEmpty, text.count <= 64,
+      text.unicodeScalars.allSatisfy({ scalar in
+        (scalar.value >= 0x61 && scalar.value <= 0x7A)
+          || (scalar.value >= 0x30 && scalar.value <= 0x39)
+          || scalar == "_"
+      })
+    else { return nil }
+    return text
+  }
+
+  private static func timestamp() -> String {
+    let formatter = ISO8601DateFormatter()
+    formatter.formatOptions = [.withInternetDateTime]
+    return formatter.string(from: Date())
+  }
+
+  private static func recordOutcome(_ values: [String: Any]) {
+    var record = values
+    record["at"] = timestamp()
+    UserDefaults(suiteName: diagnosticsSuite)?.set(record, forKey: lastOutcomeKey)
+  }
+
+  private static func recordFailure(stage: String, _ error: Error) {
+    let nsError = error as NSError
+    var record: [String: Any] = [
+      "outcome": "failed",
+      "stage": stage,
+      "provider_code": nsError.domain == errorDomain ? nsError.code : -1,
+    ]
+    if let slug = nsError.userInfo[runtimeErrorCodeKey] as? String {
+      record["runtime_error_code"] = slug
+    }
+    recordOutcome(record)
+  }
+
+  private static func recordStop(_ reason: NEProviderStopReason) {
+    UserDefaults(suiteName: diagnosticsSuite)?.set(
+      ["reason": reason.rawValue, "at": timestamp()] as [String: Any],
+      forKey: lastStopKey
     )
   }
 }

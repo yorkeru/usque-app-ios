@@ -14,7 +14,7 @@ enum IOSOnboardingDiagnosticsReport {
     "interrupted", "engine_or_timeout", "other", "unknown",
   ]
 
-  static func make(supportContext: Any?) -> [String: Any] {
+  static func make(supportContext: Any?, vpn: [String: Any]? = nil) -> [String: Any] {
     let context = supportContext as? [String: Any] ?? [:]
     let os = ProcessInfo.processInfo.operatingSystemVersion
     let phase = context["onboarding_phase"] as? String ?? ""
@@ -32,8 +32,8 @@ enum IOSOnboardingDiagnosticsReport {
     }
     let formatter = ISO8601DateFormatter()
     formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-    return [
-      "schema_version": 1,
+    var report: [String: Any] = [
+      "schema_version": 2,
       "generated_at_utc": formatter.string(from: Date()),
       "app": [
         "version": Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "unknown",
@@ -51,6 +51,8 @@ enum IOSOnboardingDiagnosticsReport {
           "schema_version", "generated_at_utc", "app_version", "app_build", "ios_version",
           "onboarding_phase", "onboarding_step", "failure_category", "onboarding_complete",
           "keychain_status_codes", "keychain_group_shape", "bundle_id_unchanged",
+          "vpn_status", "vpn_error_domains_and_codes", "packet_tunnel_failure_stage",
+          "runtime_error_identifiers", "profile_check_stage",
         ],
         "excluded_fields": [
           "account_names_or_ids", "credentials_and_keys", "zero_trust_links", "profile_settings",
@@ -58,6 +60,10 @@ enum IOSOnboardingDiagnosticsReport {
         ],
       ],
     ]
+    if let vpn, JSONSerialization.isValidJSONObject(vpn) {
+      report["vpn"] = vpn
+    }
+    return report
   }
 }
 
@@ -81,6 +87,7 @@ final class IOSEngineControlPlane: NSObject, FlutterPlugin, FlutterStreamHandler
   private var eventSink: FlutterEventSink?
   private var eventTimer: Timer?
   private var pendingDiagnosticsResult: FlutterResult?
+  private var diagnosticsCollecting = false
   private var pendingDiagnosticsTemporaryURL: URL?
   private var wireguardExportInFlight = false
   private var clientExportInFlight = false
@@ -190,7 +197,7 @@ final class IOSEngineControlPlane: NSObject, FlutterPlugin, FlutterStreamHandler
   }
 
   private func exportDiagnostics(_ arguments: Any?, result: @escaping FlutterResult) {
-    guard pendingDiagnosticsResult == nil else {
+    guard pendingDiagnosticsResult == nil, !diagnosticsCollecting else {
       result(FlutterError(
         code: "IOS_DIAGNOSTICS_EXPORT_IN_PROGRESS",
         message: "A diagnostic report is already being saved.",
@@ -199,7 +206,42 @@ final class IOSEngineControlPlane: NSObject, FlutterPlugin, FlutterStreamHandler
       return
     }
     let context = (arguments as? [String: Any])?["support_context"]
-    let report = IOSOnboardingDiagnosticsReport.make(supportContext: context)
+    diagnosticsCollecting = true
+    IOSVPNDiagnostics.collect { vpn in
+      var section = vpn
+      section["active_profile_check"] = self.activeProfileCheck()
+      self.diagnosticsCollecting = false
+      self.writeDiagnostics(context: context, vpn: section, result: result)
+    }
+  }
+
+  /// Dry-runs the Rust profile adapter on the saved active profile and keeps
+  /// only the outcome and the fixed name of a rejecting validation stage.
+  private func activeProfileCheck() -> String {
+    guard let activeID = Self.defaults.string(forKey: Self.activeProfileKey),
+      let profile = Self.loadProfiles().first(where: {
+        ($0["id"] as? String) == activeID.lowercased()
+      })
+    else { return "no_active_profile" }
+    do {
+      var configuration = try runtimeConfiguration(profile: profile)
+      configuration.resetBytes(in: 0..<configuration.count)
+      return "ok"
+    } catch StartEnvelopeError.rejectedProfile(let unsupported, let stage) {
+      return (unsupported ? "unsupported_" : "invalid_") + stage
+    } catch let error as StartEnvelopeError {
+      return error.code.lowercased()
+    } catch {
+      return "failed"
+    }
+  }
+
+  private func writeDiagnostics(
+    context: Any?,
+    vpn: [String: Any],
+    result: @escaping FlutterResult
+  ) {
+    let report = IOSOnboardingDiagnosticsReport.make(supportContext: context, vpn: vpn)
     guard JSONSerialization.isValidJSONObject(report),
           let data = try? JSONSerialization.data(withJSONObject: report, options: [.prettyPrinted, .sortedKeys]) else {
       result(FlutterError(
@@ -805,7 +847,17 @@ final class IOSEngineControlPlane: NSObject, FlutterPlugin, FlutterStreamHandler
     guard status == 0, let pointer = output.data, output.len > 0,
       output.len <= 256 * 1024
     else {
-      throw status == -2 ? StartEnvelopeError.unsupportedProfile : StartEnvelopeError.invalidProfile
+      // A rejection may carry {"rejected_stage": "<fixed identifier>"}.
+      var stage = "unknown"
+      if status != 0, let pointer = output.data, output.len > 0, output.len <= 1024,
+        let object = (try? JSONSerialization.jsonObject(
+          with: Data(bytes: pointer, count: output.len)
+        )) as? [String: Any],
+        let reported = IOSVPNDiagnostics.slug(object["rejected_stage"])
+      {
+        stage = reported
+      }
+      throw StartEnvelopeError.rejectedProfile(unsupported: status == -2, stage: stage)
     }
     return Data(bytes: pointer, count: output.len)
   }
@@ -951,6 +1003,7 @@ final class IOSEngineControlPlane: NSObject, FlutterPlugin, FlutterStreamHandler
     case identityMissing
     case identityInvalid
     case configurationUnavailable
+    case rejectedProfile(unsupported: Bool, stage: String)
 
     var code: String {
       switch self {
@@ -959,6 +1012,8 @@ final class IOSEngineControlPlane: NSObject, FlutterPlugin, FlutterStreamHandler
       case .identityMissing: return "WARP_IDENTITY_MISSING"
       case .identityInvalid: return "WARP_IDENTITY_INVALID"
       case .configurationUnavailable: return "IOS_VPN_CONFIGURATION_UNAVAILABLE"
+      case .rejectedProfile(let unsupported, _):
+        return unsupported ? "IOS_PROFILE_UNSUPPORTED" : "IOS_PROFILE_INVALID"
       }
     }
 
@@ -969,6 +1024,10 @@ final class IOSEngineControlPlane: NSObject, FlutterPlugin, FlutterStreamHandler
       case .identityMissing: return "Register a Consumer WARP identity for this profile before connecting."
       case .identityInvalid: return "The saved Consumer WARP identity could not be validated."
       case .configurationUnavailable: return "The iOS shared configuration directory is unavailable."
+      case .rejectedProfile(let unsupported, let stage):
+        return (unsupported
+          ? "This iOS profile uses settings not supported by the Packet Tunnel."
+          : "The selected iOS profile is invalid.") + " [ios-detail: profile \(stage)]"
       }
     }
   }

@@ -51,4 +51,22 @@ final class RunnerTests: XCTestCase {
     XCTAssertFalse(text.contains("email@example.com"))
     XCTAssertFalse(text.contains("private-secret"))
   }
+
+  func testVPNDiagnosticsSlugKeepsOnlyFixedIdentifiers() {
+    XCTAssertEqual(IOSVPNDiagnostics.slug("transport_failed"), "transport_failed")
+    XCTAssertNil(IOSVPNDiagnostics.slug("162.159.198.2"))
+    XCTAssertNil(IOSVPNDiagnostics.slug("Bearer private-secret"))
+    XCTAssertNil(IOSVPNDiagnostics.slug(String(repeating: "a", count: 65)))
+  }
+
+  func testDiagnosticsReportCarriesVPNSection() throws {
+    let report = IOSOnboardingDiagnosticsReport.make(
+      supportContext: [:],
+      vpn: ["status": "disconnected", "active_profile_check": "ok"]
+    )
+    XCTAssertEqual(report["schema_version"] as? Int, 2)
+    let vpn = try XCTUnwrap(report["vpn"] as? [String: Any])
+    XCTAssertEqual(vpn["status"] as? String, "disconnected")
+    XCTAssertEqual(vpn["active_profile_check"] as? String, "ok")
+  }
 }

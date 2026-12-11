@@ -227,7 +227,7 @@ jobs:
 
       - name: Build unsigned iOS device app and Packet Tunnel extension
         working-directory: apps/usque_gui
-        run: flutter build ios --release --no-codesign --no-pub --build-number 32
+        run: flutter build ios --release --no-codesign --no-pub --build-number 33
 
       - name: Verify Packet Tunnel extension bundles are embedded
         shell: bash

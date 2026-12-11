@@ -113,6 +113,10 @@ String userFacingFailure(
   };
   if (key != null) return strings.get(key);
   if (code == 'VPN_GATE_UNSUPPORTED') return strings.vpnGateUnsupported;
+  final iosDetail = iosFailureDetail(code, details);
+  if (iosDetail != null) {
+    return '${strings.get('operation_failed')}\n$iosDetail';
+  }
   // Only translate known diagnostic codes. Never turn an unknown code into
   // English prose or append it to the user's message.
   if (code != null) {
@@ -123,4 +127,18 @@ String userFacingFailure(
     }
   }
   return strings.get('operation_failed');
+}
+
+final RegExp _iosFailureCode = RegExp(r'^(IOS|WARP_IDENTITY)_[A-Z0-9_]{1,60}$');
+final RegExp _iosFailureDetail = RegExp(
+  r'\[ios-detail: ([A-Za-z0-9_]{1,40}(?: [A-Za-z0-9_.]{1,40}){0,2}(?: -?[0-9]{1,10})?)\]$',
+);
+
+/// iOS native failures carry a fixed code and, at most, an allowlisted
+/// `[ios-detail: ...]` tail (operation, error domain and numeric code, or a
+/// profile validation stage). Show both so device reports are actionable.
+String? iosFailureDetail(String? code, String? details) {
+  if (code == null || !_iosFailureCode.hasMatch(code)) return null;
+  final match = details == null ? null : _iosFailureDetail.firstMatch(details);
+  return match == null ? code : '$code · ${match.group(1)}';
 }

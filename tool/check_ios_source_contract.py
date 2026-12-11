@@ -195,7 +195,8 @@ def main() -> int:
     require(
         "UIDocumentPickerDelegate" in engine
         and "UIDocumentPickerViewController(forExporting: [url], asCopy: true)" in engine
-        and "IOSOnboardingDiagnosticsReport.make(supportContext: context)" in engine
+        and "IOSOnboardingDiagnosticsReport.make(supportContext: context, vpn: vpn)" in engine
+        and "IOSVPNDiagnostics.collect" in engine
         and "allowedPhases: Set<String>" in engine
         and "allowedFailureCategories: Set<String>" in engine
         and 'code: "IOS_DIAGNOSTICS_EXPORT_IN_PROGRESS"' in engine
@@ -261,7 +262,7 @@ def main() -> int:
     require(
         "usque_macos_ios_session_configuration_json" in runtime_header
         and "usque_macos_ios_session_configuration_json" in runtime_ffi
-        and "session_configuration_from_flutter_json" in runtime_ffi,
+        and "session_configuration_with_stage" in runtime_ffi,
         "Runner must call the Rust iOS profile-to-session configuration adapter",
     )
     require(

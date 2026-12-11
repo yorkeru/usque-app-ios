@@ -10,7 +10,7 @@ use crate::{
         CredentialRequest, CredentialResponse, CredentialTransport, RpcCredentialBroker,
     },
     credentials::{CredentialBroker, UnavailableCredentialBroker},
-    ios_profile::{IosProfileError, session_configuration_from_flutter_json},
+    ios_profile::{IosProfileError, session_configuration_with_stage},
     policy::PolicyEvaluator,
     protocol::*,
 };
@@ -397,11 +397,19 @@ pub unsafe extern "C" fn usque_macos_ios_session_configuration_json(
     let Ok(cache_path) = std::str::from_utf8(cache_path) else {
         return -1;
     };
-    let configuration = match session_configuration_from_flutter_json(profile, cache_path) {
+    let configuration = match session_configuration_with_stage(profile, cache_path) {
         Ok(configuration) => configuration,
-        Err(IosProfileError::Invalid) => return -1,
-        Err(IosProfileError::Unsupported) => return -2,
-        Err(IosProfileError::Serialization) => return -3,
+        Err((error, stage)) => {
+            // On rejection `out` carries only the fixed name of the failing
+            // validation stage, never profile values; the caller frees it.
+            // SAFETY: `out` is supplied by the native caller under this ABI.
+            unsafe { json_output(out, &serde_json::json!({ "rejected_stage": stage })) };
+            return match error {
+                IosProfileError::Invalid => -1,
+                IosProfileError::Unsupported => -2,
+                IosProfileError::Serialization => -3,
+            };
+        }
     };
     if configuration.len() > 256 * 1024 {
         return -3;
