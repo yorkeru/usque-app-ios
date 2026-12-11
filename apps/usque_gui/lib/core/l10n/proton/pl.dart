@@ -57,7 +57,7 @@ const kProtonPl = <String, String>{
       'Konfiguracja Proton nie powiodła się. Spróbuj ponownie w dogodnym momencie.',
   'result_unconfirmed':
       'Wynik konfiguracji Proton nie jest potwierdzony. Odśwież stan, aby kontynuować, lub anuluj obecną konfigurację przed ponownym rozpoczęciem.',
-  'unavailable': 'Proton VPN jest niedostępny w tej wersji usque-ios.',
+  'unavailable': 'Proton VPN jest niedostępny w tej wersji Usque-ios.',
   'bad_credentials':
       'Sprawdź nazwę użytkownika Proton, hasło lub kod uwierzytelniający.',
   'rate_limited': 'Proton ograniczył to żądanie. Odczekaj przed ponowną próbą.',

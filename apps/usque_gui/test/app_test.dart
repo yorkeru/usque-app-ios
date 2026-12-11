@@ -3120,7 +3120,7 @@ void main() {
     await tester.pumpWidget(UsqueBootstrap(engine: engine));
     await tester.pumpAndSettle();
 
-    expect(find.text('Welcome to usque-ios'), findsOneWidget);
+    expect(find.text('Welcome to Usque-ios'), findsOneWidget);
 
     await tester.tap(find.text('Continue'));
     await tester.pumpAndSettle();
@@ -3149,6 +3149,64 @@ void main() {
     expect(find.text('Home'), findsWidgets);
     expect(find.text('Default'), findsOneWidget);
   });
+
+  testWidgets(
+    'iOS without a working VPN can skip setup into the export-only Home',
+    (tester) async {
+      SharedPreferences.setMockInitialValues(<String, Object>{
+        'onboarding_terms_accepted': true,
+        'onboarding_step': 3,
+        'update_checks_enabled': false,
+      });
+      final engine = FakeEngineClient();
+      await tester.pumpWidget(UsqueBootstrap(engine: engine));
+      await tester.pumpAndSettle();
+      expect(find.text('Set up WARP account'), findsOneWidget);
+
+      final skip = find.byKey(const ValueKey('onboarding-ios-skip-vpn'));
+      await tester.ensureVisible(skip);
+      await tester.tap(skip);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(OnboardingScreen), findsNothing);
+      expect(
+        find.byKey(const ValueKey('home-ios-export-only')),
+        findsOneWidget,
+      );
+      expect(find.text('Connect'), findsNothing);
+      expect(engine.calls.where((call) => call == 'connect'), isEmpty);
+      final preferences = await SharedPreferences.getInstance();
+      expect(preferences.getBool('onboarding_complete'), isTrue);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+  );
+
+  testWidgets(
+    'iOS export-only Home disables connecting',
+    (tester) async {
+      SharedPreferences.setMockInitialValues(<String, Object>{
+        'onboarding_complete': true,
+        'update_checks_enabled': false,
+      });
+      final engine = FakeEngineClient();
+      await tester.pumpWidget(UsqueBootstrap(engine: engine));
+      await tester.pumpAndSettle();
+      final element = tester.element(
+        find.byKey(const ValueKey('home-ios-export-only')),
+      );
+      expect(element, isNotNull);
+      final controller = tester
+          .widget<HomeScreen>(find.byType(HomeScreen))
+          .controller;
+      expect(controller.iosExportOnly, isTrue);
+      expect(controller.connectionActionEnabled, isFalse);
+      await controller.connectOrDisconnect();
+      await tester.pumpAndSettle();
+      expect(engine.calls.where((call) => call == 'connect'), isEmpty);
+      expect(find.text('Connect'), findsNothing);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+  );
 
   testWidgets('typing a WARP license key enables Finish setup', (tester) async {
     SharedPreferences.setMockInitialValues(<String, Object>{});
@@ -3661,7 +3719,7 @@ void main() {
     expect(find.text('Connect'), findsOneWidget);
   });
 
-  testWidgets('narrow home uses safe areas and the compact usque-ios brand', (
+  testWidgets('narrow home uses safe areas and the compact Usque-ios brand', (
     tester,
   ) async {
     tester.view.devicePixelRatio = 1;
@@ -3676,7 +3734,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(SafeArea), findsAtLeastNWidgets(2));
-    expect(find.text('usque-ios'), findsOneWidget);
+    expect(find.text('Usque-ios'), findsOneWidget);
     expect(
       find.byWidgetPredicate(
         (widget) =>
@@ -3936,7 +3994,7 @@ void main() {
     expect(railWidget.extended, isTrue);
     final Finder brand = find.descendant(
       of: rail,
-      matching: find.text('usque-ios'),
+      matching: find.text('Usque-ios'),
     );
     final Finder brandIcon = find.byWidgetPredicate(
       (widget) =>
@@ -3994,7 +4052,7 @@ void main() {
           widget.width == 30,
     );
     expect(
-      find.descendant(of: rail, matching: find.text('usque-ios')),
+      find.descendant(of: rail, matching: find.text('Usque-ios')),
       findsNothing,
     );
     expect(brandIcon, findsNothing);
@@ -4050,7 +4108,7 @@ void main() {
       // Application rows sit directly under the group label.
       expect(find.text('System integration'), findsNothing);
       expect(find.text('Updates'), findsNothing);
-      expect(find.text('Start usque-ios when you sign in'), findsOneWidget);
+      expect(find.text('Start Usque-ios when you sign in'), findsOneWidget);
       expect(find.text('Check for updates'), findsOneWidget);
       for (final row in [
         'Add Quick Settings Tile',

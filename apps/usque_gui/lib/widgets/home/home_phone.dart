@@ -28,7 +28,7 @@ class HomePhoneHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final brand = Semantics(
-      label: 'usque-ios',
+      label: 'Usque-ios',
       header: true,
       excludeSemantics: true,
       child: Row(
@@ -36,7 +36,7 @@ class HomePhoneHeader extends StatelessWidget {
         children: [
           const UsqueLogo(size: 40),
           const SizedBox(width: UsqueSpace.s),
-          Flexible(child: Text('usque-ios', style: theme.textTheme.titleLarge)),
+          Flexible(child: Text('Usque-ios', style: theme.textTheme.titleLarge)),
         ],
       ),
     );

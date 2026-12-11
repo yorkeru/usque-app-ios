@@ -165,7 +165,7 @@ class UsqueTokens extends ThemeExtension<UsqueTokens> {
     final UsqueTokens? tokens = Theme.of(context).extension<UsqueTokens>();
     assert(
       tokens != null,
-      'usque-iosTokens missing from Theme; use usque-iosTheme.light/dark',
+      'UsqueTokens missing from Theme; use UsqueTheme.light/dark',
     );
     return tokens ?? _light;
   }

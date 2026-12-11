@@ -1,7 +1,7 @@
 const kMacDesktopVi = <String, String>{
   "macos_keychain_locked": "Kết nối để mở khóa tài khoản này trong Chuỗi khóa.",
   "macos_keychain_permission":
-      "Quyền truy cập tài khoản đang chờ phê duyệt. Nhấp vào “Kết nối” để thử lại và cho phép usque-ios đọc tài khoản từ chuỗi khóa đăng nhập của bạn.",
+      "Quyền truy cập tài khoản đang chờ phê duyệt. Nhấp vào “Kết nối” để thử lại và cho phép Usque-ios đọc tài khoản từ chuỗi khóa đăng nhập của bạn.",
   "macos_service_title": "Dịch vụ nền macOS",
   "macos_service_admin_hint":
       "Cần có sự cho phép của quản trị viên để sửa dịch vụ, khôi phục mạng hoặc gỡ dịch vụ.",
@@ -9,15 +9,15 @@ const kMacDesktopVi = <String, String>{
   "macos_service_incompatible": "Dịch vụ không khả dụng hoặc không tương thích",
   "macos_service_installed": "Đã cài đặt",
   "macos_service_install_hint":
-      "TUN và proxy hệ thống sử dụng dịch vụ này. Hãy cho phép cài đặt bằng quyền quản trị viên. usque-ios sẽ tự mở lại sau khi cài đặt xong.",
+      "TUN và proxy hệ thống sử dụng dịch vụ này. Hãy cho phép cài đặt bằng quyền quản trị viên. Usque-ios sẽ tự mở lại sau khi cài đặt xong.",
   "macos_service_refresh": "Làm mới trạng thái dịch vụ",
   "macos_service_more": "Thao tác khác với dịch vụ",
   "macos_service_status_failed":
       "Không đọc được trạng thái dịch vụ. Hãy làm mới để thử lại.",
   "macos_service_relaunch_failed":
-      "Đã cài đặt dịch vụ. Hãy kiểm tra xem mạng đã được khôi phục chưa, rồi thoát và mở lại usque-ios.",
+      "Đã cài đặt dịch vụ. Hãy kiểm tra xem mạng đã được khôi phục chưa, rồi thoát và mở lại Usque-ios.",
   "macos_service_helper_missing":
-      "Hãy cài đặt lại usque-ios từ gói có kèm trình cài đặt dịch vụ.",
+      "Hãy cài đặt lại Usque-ios từ gói có kèm trình cài đặt dịch vụ.",
   "macos_service_version": "Phiên bản",
   "macos_service_protected": "Chế độ bảo vệ mạng vẫn hoạt động.",
   "macos_service_recovery": "Chưa khôi phục mạng xong.",
@@ -26,16 +26,16 @@ const kMacDesktopVi = <String, String>{
       "VPN hệ thống trong bản dựng này đang chờ hoàn tất kiểm thử trên nền tảng.",
   "macos_service_preflight": "Mạng chưa vượt qua bước kiểm tra sơ bộ.",
   "macos_service_failed": "Thao tác chưa hoàn tất. Bạn có thể thử lại.",
-  "macos_service_restart": "Mở lại usque-ios để áp dụng thay đổi cho dịch vụ.",
+  "macos_service_restart": "Mở lại Usque-ios để áp dụng thay đổi cho dịch vụ.",
   "macos_service_disconnect": "Hãy ngắt kết nối trước khi bảo trì dịch vụ.",
   "macos_service_repair": "Sửa chữa / cập nhật",
   "macos_service_install": "Cho phép và cài đặt",
   "macos_service_restore": "Khôi phục mạng",
   "macos_service_uninstall": "Gỡ cài đặt dịch vụ",
   "macos_install_required":
-      "Kéo usque-ios vào thư mục Ứng dụng, mở bản sao đó rồi thử lại.",
+      "Kéo Usque-ios vào thư mục Ứng dụng, mở bản sao đó rồi thử lại.",
   "macos_login_approval":
-      "Cho phép usque-ios trong Cài đặt hệ thống → Cài đặt chung → Mục đăng nhập, rồi thử lại.",
+      "Cho phép Usque-ios trong Cài đặt hệ thống → Cài đặt chung → Mục đăng nhập, rồi thử lại.",
   "macos_login_failed":
       "macOS không thể thay đổi mục đăng nhập. Hãy kiểm tra các mục đăng nhập trong Cài đặt hệ thống rồi thử lại.",
   "macos_proxy_agent_required":

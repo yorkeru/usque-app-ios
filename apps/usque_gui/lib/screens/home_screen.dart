@@ -14,6 +14,7 @@ import '../widgets/home/home_local_proxies.dart';
 import '../widgets/home/home_phone.dart';
 import '../widgets/home/home_traffic.dart';
 import '../widgets/home_desktop_controls.dart';
+import '../widgets/ios_export_panel.dart';
 import '../widgets/setup_handoff.dart';
 import 'chain_proxy_screen.dart';
 import 'diagnostics_screen.dart';
@@ -43,6 +44,21 @@ class HomeScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (defaultTargetPlatform != TargetPlatform.iOS) {
+      return _buildStandard(context);
+    }
+    return ControllerSelector<(bool, UsqueProfile, String)>(
+      controller: controller,
+      active: (app) => app.section == AppSection.home,
+      selector: (app) =>
+          (app.iosExportOnly, app.activeProfile, app.strings.catalogId),
+      builder: (context, view) => view.$1
+          ? _IosExportOnlyHome(controller: controller, profile: view.$2)
+          : _buildStandard(context),
+    );
+  }
+
+  Widget _buildStandard(BuildContext context) {
     final AppStrings strings = controller.strings;
     final viewport = MediaQuery.sizeOf(context);
     // Windows always keeps the desktop sections; a narrow window stacks them
@@ -347,4 +363,28 @@ class _ErrorSlot extends StatelessWidget {
       ),
     );
   }
+}
+
+/// iOS Home when the Packet Tunnel cannot run (for example a free Apple ID
+/// through SideStore): no connect control, a short explanation and the
+/// configuration exports in its place. Raw engine errors are not shown.
+class _IosExportOnlyHome extends StatelessWidget {
+  const _IosExportOnlyHome({required this.controller, required this.profile});
+
+  final AppController controller;
+  final UsqueProfile profile;
+
+  @override
+  Widget build(BuildContext context) => PageFrame(
+    title: controller.strings.get('home'),
+    titleWidget: HomePhoneHeader(controller: controller),
+    child: SetupEntranceTransition(
+      child: IosExportPanel(
+        key: const ValueKey('home-ios-export-only'),
+        chinese: controller.strings.languageCode == 'zh',
+        profile: profile,
+        vpnUnavailable: true,
+      ),
+    ),
+  );
 }

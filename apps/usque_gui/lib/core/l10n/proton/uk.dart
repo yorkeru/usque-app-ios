@@ -57,7 +57,7 @@ const kProtonUk = <String, String>{
       'Не вдалося налаштувати Proton. Повторіть спробу, коли будете готові.',
   'result_unconfirmed':
       'Результат налаштування Proton не підтверджено. Оновіть стан, щоб продовжити, або скасуйте поточне налаштування перед повторним запуском.',
-  'unavailable': 'Proton VPN недоступний у цій версії usque-ios.',
+  'unavailable': 'Proton VPN недоступний у цій версії Usque-ios.',
   'bad_credentials':
       'Перевірте ім’я користувача Proton, пароль або код автентифікатора.',
   'rate_limited':

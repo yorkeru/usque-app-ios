@@ -48,7 +48,7 @@
 3. 将 **Export a signed IPA** 设为 `true`。
 4. 选择 `app-store-connect` 或 `ad-hoc`，再运行工作流。
 5. 等待 `iOS source, Rust targets, and unsigned Xcode builds` 与 `Signed IPA export` 两个 job 都成功。
-6. 打开该次运行，下载 `usque-ios-app-store-connect-ipa` 或 `usque-ios-ad-hoc-ipa` artifact。当前 IPA artifact 保留 14 天。
+6. 打开该次运行，下载 `Usque-ios-app-store-connect-ipa` 或 `Usque-ios-ad-hoc-ipa` artifact。当前 IPA artifact 保留 14 天。
 
 签名 job 使用独立的 macOS runner，会在归档前自行构建 iOS Rust 静态库；它不依赖前一个 job 的工作目录或临时构建产物。
 
@@ -57,7 +57,7 @@
 ## 5. 生成真机验收用的无签名 IPA
 
 1. 在 **Actions → iOS build → Run workflow** 选择包含当前 `ios.yml` 的分支，把 **Package an unsigned iOS device-test IPA** 设为 `true`；专用 `release/ios-device-test-*` 分支会在 push 时自动打包。
-2. 等待 `iOS source, Rust targets, and unsigned Xcode builds` job 成功，下载 `usque-ios-device-test-unsigned-ipa` artifact。
+2. 等待 `iOS source, Rust targets, and unsigned Xcode builds` job 成功，下载 `Usque-ios-device-test-unsigned-ipa` artifact。
 3. 该包的主 App 名称为 **Usque TEST**，且 Runner 与 Packet Tunnel 均带有 test-only 标记；普通构建仍默认关闭 VPN 激活。用你自己的 Apple 团队、匹配的 App/扩展 provisioning profiles 和签名工具完成重签。
 4. 两份 profile 都必须允许 `packet-tunnel-provider` Network Extension entitlement，并匹配 Bundle ID、App Group 和共享 Keychain group。普通免费个人签名可能不具备此 entitlement；若系统拒绝安装或启动扩展，先确认 Apple Developer 能力/profile，而不要把该结果当作隧道验证。
 5. 安装后仅用于有计划的真机验收：检查实际 IPv4/IPv6 流量、DNS、隧道外泄、停止与切网/睡眠恢复。没有完成这些检查前，不要依赖它来保护日常流量，也不要将其称为可用 VPN。

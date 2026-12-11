@@ -1,7 +1,10 @@
+import 'package:flutter/foundation.dart';
+
 import '../models/chain_exit_models.dart';
 
 import 'app_strings.dart';
 import 'l10n/chain.dart';
+import 'l10n/ios_edition.dart';
 
 extension ChainStrings on AppStrings {
   String chainSourceLabel(ChainSource source) =>
@@ -9,7 +12,11 @@ extension ChainStrings on AppStrings {
       ? get('warp_via_wireguard')
       : source.label;
 
-  String chain(String key) {
+  String chain(String key, {TargetPlatform? platform}) {
+    final iosNote = (platform ?? defaultTargetPlatform) == TargetPlatform.iOS
+        ? kIosUnsupportedChainKeys[key]
+        : null;
+    if (iosNote != null) return iosUnsupportedNote(catalogId, iosNote);
     final table = kChainCatalogs[catalogId] ?? kChainEn;
     return table[key] ?? kChainEn[key] ?? kChainEn['invalid_configuration']!;
   }

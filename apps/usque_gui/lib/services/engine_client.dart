@@ -1175,7 +1175,7 @@ class MethodChannelEngineClient
     } on MissingPluginException {
       throw const EngineException(
         'ENGINE_UNAVAILABLE',
-        'The native usque-ios Engine is not available in this build yet.',
+        'The native Usque-ios Engine is not available in this build yet.',
       );
     } on PlatformException catch (error) {
       throw EngineException(

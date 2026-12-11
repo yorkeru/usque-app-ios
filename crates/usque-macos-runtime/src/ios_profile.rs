@@ -57,6 +57,25 @@ pub fn session_configuration_from_flutter_json(
     profile_json: &[u8],
     geo_cache_dir: &str,
 ) -> Result<Vec<u8>, IosProfileError> {
+    session_configuration_with_stage(profile_json, geo_cache_dir).map_err(|(error, _)| error)
+}
+
+/// Same conversion, also naming the validation stage that rejected the
+/// profile. Stages are fixed identifiers (never profile values), so they are
+/// safe to show in the app and in exported diagnostics.
+pub fn session_configuration_with_stage(
+    profile_json: &[u8],
+    geo_cache_dir: &str,
+) -> Result<Vec<u8>, (IosProfileError, &'static str)> {
+    let mut stage = "input";
+    convert_profile(profile_json, geo_cache_dir, &mut stage).map_err(|error| (error, stage))
+}
+
+fn convert_profile(
+    profile_json: &[u8],
+    geo_cache_dir: &str,
+    stage: &mut &'static str,
+) -> Result<Vec<u8>, IosProfileError> {
     if profile_json.is_empty() || profile_json.len() > MAX_PROFILE_BYTES {
         return Err(IosProfileError::Invalid);
     }
@@ -67,8 +86,10 @@ pub fn session_configuration_from_flutter_json(
     let input: Value =
         serde_json::from_slice(profile_json).map_err(|_| IosProfileError::Invalid)?;
     let object = input.as_object().ok_or(IosProfileError::Invalid)?;
+    *stage = "profile_keys";
     validate_top_level_keys(object)?;
 
+    *stage = "frontends";
     let frontends = object_value(object, "frontends")?;
     exact_keys(frontends, &["tunnel", "socks5", "http"], &[])?;
     let frontends_object = frontends.as_object().ok_or(IosProfileError::Invalid)?;
@@ -79,18 +100,22 @@ pub fn session_configuration_from_flutter_json(
     {
         return Err(IosProfileError::Unsupported);
     }
+    *stage = "data_plane";
     if string_value(object, "data_plane")? != "connect_ip" {
         return Err(IosProfileError::Unsupported);
     }
+    *stage = "vpn_gate";
     let vpn_gate = object_value(object, "vpn_gate")?;
     exact_keys(vpn_gate, &["enabled", "selection"], &[])?;
     let vpn_gate_object = vpn_gate.as_object().ok_or(IosProfileError::Invalid)?;
     if bool_value(vpn_gate_object, "enabled")? || !is_null(vpn_gate.get("selection")) {
         return Err(IosProfileError::Unsupported);
     }
+    *stage = "chain_exit";
     if object.contains_key("chain_exit") && !is_null(object.get("chain_exit")) {
         return Err(IosProfileError::Unsupported);
     }
+    *stage = "endpoint_selection";
     if string_value(object, "endpoint_selection")? != "custom"
         || !is_null(object.get("endpoint_preset_region"))
     {
@@ -98,25 +123,37 @@ pub fn session_configuration_from_flutter_json(
     }
     // `allow_lan` is deliberately forced off for iOS, but still validate the
     // input type instead of silently accepting a malformed profile value.
+    *stage = "allow_lan";
     let _ = bool_value(object, "allow_lan")?;
+    *stage = "disable_quic_or_auto_connect";
     if bool_value(object, "disable_quic")? || bool_value(object, "auto_connect")? {
         return Err(IosProfileError::Unsupported);
     }
+    *stage = "bypass_cidrs";
     require_empty_array(object, "bypass_cidrs")?;
+    *stage = "geo_direct_countries";
     require_empty_array(object, "geo_direct_countries")?;
+    *stage = "bypass_domains";
     require_empty_array(object, "bypass_domains")?;
+    *stage = "routing";
     validate_routing(object_value(object, "routing")?)?;
+    *stage = "dns_mode_or_kill_switch";
     validate_dns_modes(object)?;
+    *stage = "direct_dns";
     validate_direct_dns(object_value(object, "direct_dns")?)?;
+    *stage = "warp_dns";
     validate_warp_dns(object_value(object, "warp_dns")?)?;
+    *stage = "proxy";
     validate_proxy(object_value(object, "proxy")?)?;
 
+    *stage = "transport";
     let transport = match string_value(object, "transport")? {
         "automatic" => "auto",
         "http3" => "http3",
         "http2" => "http2",
         _ => return Err(IosProfileError::Unsupported),
     };
+    *stage = "ip_policy";
     let ip_policy = match string_value(object, "ip_policy")? {
         "automatic" => "auto",
         "preferIpv4" => "prefer_ipv4",
@@ -125,21 +162,25 @@ pub fn session_configuration_from_flutter_json(
         "ipv6Only" => "ipv6_only",
         _ => return Err(IosProfileError::Unsupported),
     };
+    *stage = "dns_mode";
     let dns_mode = match string_value(object, "dns_mode")? {
         "tunnel" => "tunnel",
         "localConfigured" => "local_configured",
         "system" => "system",
         _ => return Err(IosProfileError::Unsupported),
     };
+    *stage = "congestion_control";
     let congestion_control = string_value(object, "congestion_control")?;
     if !["cubic", "reno", "bbr", "bbr3"].contains(&congestion_control) {
         return Err(IosProfileError::Unsupported);
     }
+    *stage = "tls_fingerprint";
     let tls_fingerprint = string_value(object, "tls_fingerprint")?;
     if !["default", "chrome155"].contains(&tls_fingerprint) {
         return Err(IosProfileError::Unsupported);
     }
 
+    *stage = "endpoint";
     let endpoint = json!({
         "ipv4": required_value(object, "endpoint_v4")?,
         "ipv6": required_value(object, "endpoint_v6")?,
@@ -148,10 +189,12 @@ pub fn session_configuration_from_flutter_json(
         "selection": "custom",
         "preset_region": null,
     });
+    *stage = "dns_servers";
     let dns_servers = vec![
         required_value(object, "dns_v4")?.clone(),
         required_value(object, "dns_v6")?.clone(),
     ];
+    *stage = "runtime_profile";
     let runtime_profile = json!({
         "id": required_value(object, "id")?,
         "name": required_value(object, "name")?,
@@ -189,11 +232,15 @@ pub fn session_configuration_from_flutter_json(
         "vpn_gate": { "enabled": false, "selection": null },
         "chain_exit": null,
     });
+    *stage = "profile_schema";
     let profile: Profile =
         serde_json::from_value(runtime_profile).map_err(|_| IosProfileError::Invalid)?;
+    *stage = "profile_validation";
     profile.validate().map_err(|_| IosProfileError::Invalid)?;
+    *stage = "session_configuration";
     let configuration =
         SessionConfiguration::snapshot(profile, path).map_err(|_| IosProfileError::Invalid)?;
+    *stage = "serialization";
     serde_json::to_vec(&configuration).map_err(|_| IosProfileError::Serialization)
 }
 
@@ -510,6 +557,27 @@ mod tests {
                 .as_ref()
                 .is_some_and(|digest| digest.len() == 64)
         );
+    }
+
+    #[test]
+    fn reports_the_rejecting_stage_without_profile_values() {
+        let mut value = profile();
+        value["dns_mode"] = json!("system");
+        let encoded = serde_json::to_vec(&value).unwrap();
+        let directory = tempfile::tempdir().unwrap();
+        let (error, stage) =
+            session_configuration_with_stage(&encoded, directory.path().to_str().unwrap())
+                .unwrap_err();
+        assert_eq!(error, IosProfileError::Unsupported);
+        assert_eq!(stage, "dns_mode_or_kill_switch");
+
+        let mut value = profile();
+        value["endpoint_selection"] = json!("automatic");
+        let encoded = serde_json::to_vec(&value).unwrap();
+        let (_, stage) =
+            session_configuration_with_stage(&encoded, directory.path().to_str().unwrap())
+                .unwrap_err();
+        assert_eq!(stage, "endpoint_selection");
     }
 
     #[test]

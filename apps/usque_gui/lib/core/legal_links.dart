@@ -16,3 +16,7 @@ const List<(String labelKey, String url)> kCloudflareLegalLinks = [
 ];
 
 const String kSourceCodeUrl = 'https://github.com/GeorgeXie2333/usque-app';
+
+/// This iOS port's source and self-signed test builds.
+const String kIosSourceCodeUrl = 'https://github.com/yorkeru/usque-app-ios';
+const String kIosReleasesUrl = '$kIosSourceCodeUrl/releases';

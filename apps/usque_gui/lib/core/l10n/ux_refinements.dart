@@ -4,7 +4,7 @@ const kUxRefinementCatalogs = <String, Map<String, String>>{
   'en': {
     'hide_from_recents': "Hide from recent tasks",
     'hide_from_recents_help':
-        "Hide usque-ios from the recent tasks list. Open it again using the app icon.",
+        "Hide Usque-ios from the recent tasks list. Open it again using the app icon.",
     'hide_recents_failed':
         "Could not confirm the recent tasks setting. Retry before relying on it.",
     'hide_recents_loading': "Checking recent tasks setting…",
@@ -15,7 +15,7 @@ const kUxRefinementCatalogs = <String, Map<String, String>>{
     'proxy_listeners_group': 'Local proxies',
     'routing_action_direct': 'Direct',
     'routing_action_reject': 'Block',
-    'routing_action_proxy': 'Through usque-ios',
+    'routing_action_proxy': 'Through Usque-ios',
     'nq_advanced_metrics': 'Advanced metrics',
     'nq_attention_count': '{count} need attention',
     'welcome_body':
@@ -26,7 +26,7 @@ const kUxRefinementCatalogs = <String, Map<String, String>>{
   },
   'zh_CN': {
     'hide_from_recents': "从最近任务中隐藏",
-    'hide_from_recents_help': "在最近任务列表中隐藏 usque-ios，可通过应用图标重新打开。",
+    'hide_from_recents_help': "在最近任务列表中隐藏 Usque-ios，可通过应用图标重新打开。",
     'hide_recents_failed': "无法确认最近任务设置，请重试后再使用此功能。",
     'hide_recents_loading': "正在确认最近任务设置…",
     'ks_standby': '连接后生效',
@@ -46,7 +46,7 @@ const kUxRefinementCatalogs = <String, Map<String, String>>{
   },
   'zh_TW': {
     'hide_from_recents': "從最近使用的應用程式中隱藏",
-    'hide_from_recents_help': "在最近使用的應用程式清單中隱藏 usque-ios，可透過應用程式圖示重新開啟。",
+    'hide_from_recents_help': "在最近使用的應用程式清單中隱藏 Usque-ios，可透過應用程式圖示重新開啟。",
     'hide_recents_failed': "無法確認最近使用的應用程式設定，請重試後再使用此功能。",
     'hide_recents_loading': "正在確認最近使用的應用程式設定…",
     'ks_standby': '連線後生效',
@@ -66,7 +66,7 @@ const kUxRefinementCatalogs = <String, Map<String, String>>{
   },
   'zh_HK': {
     'hide_from_recents': "從最近使用的應用程式中隱藏",
-    'hide_from_recents_help': "在最近使用的應用程式清單中隱藏 usque-ios，可透過應用程式圖示重新開啟。",
+    'hide_from_recents_help': "在最近使用的應用程式清單中隱藏 Usque-ios，可透過應用程式圖示重新開啟。",
     'hide_recents_failed': "無法確認最近使用的應用程式設定，請重試後再使用此功能。",
     'hide_recents_loading': "正在確認最近使用的應用程式設定…",
     'ks_standby': '連線後生效',
@@ -87,7 +87,7 @@ const kUxRefinementCatalogs = <String, Map<String, String>>{
   'ja': {
     'hide_from_recents': "最近使ったアプリから非表示",
     'hide_from_recents_help':
-        "最近使ったアプリの一覧から usque-ios を非表示にします。アプリアイコンから再び開けます。",
+        "最近使ったアプリの一覧から Usque-ios を非表示にします。アプリアイコンから再び開けます。",
     'hide_recents_failed': "最近使ったアプリの設定を確認できません。この機能を使う前に再試行してください。",
     'hide_recents_loading': "最近使ったアプリの設定を確認中…",
     'ks_standby': '接続時に有効',
@@ -97,7 +97,7 @@ const kUxRefinementCatalogs = <String, Map<String, String>>{
     'proxy_listeners_group': 'ローカルプロキシ',
     'routing_action_direct': '直接接続',
     'routing_action_reject': 'ブロック',
-    'routing_action_proxy': 'usque-ios 経由',
+    'routing_action_proxy': 'Usque-ios 経由',
     'nq_advanced_metrics': '詳細な指標',
     'nq_attention_count': '{count} 件の注意事項',
     'welcome_body': '次にシステム権限と Cloudflare の規約を確認し、WARP アカウントを設定します。',
@@ -107,7 +107,7 @@ const kUxRefinementCatalogs = <String, Map<String, String>>{
   },
   'ko': {
     'hide_from_recents': "최근 앱에서 숨기기",
-    'hide_from_recents_help': "최근 앱 목록에서 usque-ios를 숨깁니다. 앱 아이콘으로 다시 열 수 있습니다.",
+    'hide_from_recents_help': "최근 앱 목록에서 Usque-ios를 숨깁니다. 앱 아이콘으로 다시 열 수 있습니다.",
     'hide_recents_failed': "최근 앱 설정을 확인할 수 없습니다. 이 기능을 사용하기 전에 다시 시도하세요.",
     'hide_recents_loading': "최근 앱 설정 확인 중…",
     'ks_standby': '연결 시 활성화',
@@ -117,7 +117,7 @@ const kUxRefinementCatalogs = <String, Map<String, String>>{
     'proxy_listeners_group': '로컬 프록시',
     'routing_action_direct': '직접 연결',
     'routing_action_reject': '차단',
-    'routing_action_proxy': 'usque-ios 경유',
+    'routing_action_proxy': 'Usque-ios 경유',
     'nq_advanced_metrics': '고급 지표',
     'nq_attention_count': '주의 필요 {count}개',
     'welcome_body': '다음으로 시스템 권한과 Cloudflare 약관을 확인한 뒤 WARP 계정을 설정합니다.',
@@ -128,7 +128,7 @@ const kUxRefinementCatalogs = <String, Map<String, String>>{
   'es': {
     'hide_from_recents': "Ocultar de las aplicaciones recientes",
     'hide_from_recents_help':
-        "Oculta usque-ios de la lista de aplicaciones recientes. Puedes volver a abrirlo con el icono de la aplicación.",
+        "Oculta Usque-ios de la lista de aplicaciones recientes. Puedes volver a abrirlo con el icono de la aplicación.",
     'hide_recents_failed':
         "No se pudo confirmar el ajuste de aplicaciones recientes. Reinténtalo antes de confiar en esta función.",
     'hide_recents_loading': "Comprobando el ajuste de aplicaciones recientes…",
@@ -139,7 +139,7 @@ const kUxRefinementCatalogs = <String, Map<String, String>>{
     'proxy_listeners_group': 'Proxies locales',
     'routing_action_direct': 'Directo',
     'routing_action_reject': 'Bloquear',
-    'routing_action_proxy': 'A través de usque-ios',
+    'routing_action_proxy': 'A través de Usque-ios',
     'nq_advanced_metrics': 'Métricas avanzadas',
     'nq_attention_count': '{count} requieren atención',
     'welcome_body':
@@ -151,7 +151,7 @@ const kUxRefinementCatalogs = <String, Map<String, String>>{
   'pt': {
     'hide_from_recents': "Ocultar dos apps recentes",
     'hide_from_recents_help':
-        "Oculta o usque-ios da lista de apps recentes. Abra-o novamente pelo ícone do app.",
+        "Oculta o Usque-ios da lista de apps recentes. Abra-o novamente pelo ícone do app.",
     'hide_recents_failed':
         "Não foi possível confirmar a configuração de apps recentes. Tente novamente antes de confiar neste recurso.",
     'hide_recents_loading': "Verificando a configuração de apps recentes…",
@@ -162,7 +162,7 @@ const kUxRefinementCatalogs = <String, Map<String, String>>{
     'proxy_listeners_group': 'Proxies locais',
     'routing_action_direct': 'Direto',
     'routing_action_reject': 'Bloquear',
-    'routing_action_proxy': 'Via usque-ios',
+    'routing_action_proxy': 'Via Usque-ios',
     'nq_advanced_metrics': 'Métricas avançadas',
     'nq_attention_count': '{count} precisam de atenção',
     'welcome_body':
@@ -174,7 +174,7 @@ const kUxRefinementCatalogs = <String, Map<String, String>>{
   'fr': {
     'hide_from_recents': "Masquer des applications récentes",
     'hide_from_recents_help':
-        "Masque usque-ios dans la liste des applications récentes. Rouvrez-le avec son icône.",
+        "Masque Usque-ios dans la liste des applications récentes. Rouvrez-le avec son icône.",
     'hide_recents_failed':
         "Impossible de confirmer ce réglage. Réessayez avant de vous fier à cette fonction.",
     'hide_recents_loading':
@@ -186,7 +186,7 @@ const kUxRefinementCatalogs = <String, Map<String, String>>{
     'proxy_listeners_group': 'Proxys locaux',
     'routing_action_direct': 'Connexion directe',
     'routing_action_reject': 'Bloquer',
-    'routing_action_proxy': 'Via usque-ios',
+    'routing_action_proxy': 'Via Usque-ios',
     'nq_advanced_metrics': 'Métriques avancées',
     'nq_attention_count': '{count} à surveiller',
     'welcome_body':
@@ -198,7 +198,7 @@ const kUxRefinementCatalogs = <String, Map<String, String>>{
   'de': {
     'hide_from_recents': "Aus zuletzt verwendeten Apps ausblenden",
     'hide_from_recents_help':
-        "Blendet usque-ios aus der Liste zuletzt verwendeter Apps aus. Über das App-Symbol kannst du es wieder öffnen.",
+        "Blendet Usque-ios aus der Liste zuletzt verwendeter Apps aus. Über das App-Symbol kannst du es wieder öffnen.",
     'hide_recents_failed':
         "Die Einstellung konnte nicht bestätigt werden. Versuche es erneut, bevor du dich darauf verlässt.",
     'hide_recents_loading':
@@ -210,7 +210,7 @@ const kUxRefinementCatalogs = <String, Map<String, String>>{
     'proxy_listeners_group': 'Lokale Proxys',
     'routing_action_direct': 'Direkt',
     'routing_action_reject': 'Blockieren',
-    'routing_action_proxy': 'Über usque-ios',
+    'routing_action_proxy': 'Über Usque-ios',
     'nq_advanced_metrics': 'Erweiterte Messwerte',
     'nq_attention_count': '{count} mit Auffälligkeiten',
     'welcome_body':
@@ -222,7 +222,7 @@ const kUxRefinementCatalogs = <String, Map<String, String>>{
   'nl': {
     'hide_from_recents': "Verbergen in recente apps",
     'hide_from_recents_help':
-        "Verberg usque-ios in de lijst met recente apps. Open de app opnieuw via het app-pictogram.",
+        "Verberg Usque-ios in de lijst met recente apps. Open de app opnieuw via het app-pictogram.",
     'hide_recents_failed':
         "De instelling voor recente apps kon niet worden bevestigd. Probeer het opnieuw voordat je erop vertrouwt.",
     'hide_recents_loading': "Instelling voor recente apps controleren…",
@@ -233,7 +233,7 @@ const kUxRefinementCatalogs = <String, Map<String, String>>{
     'proxy_listeners_group': "Lokale proxy’s",
     'routing_action_direct': 'Rechtstreeks',
     'routing_action_reject': 'Blokkeren',
-    'routing_action_proxy': 'Via usque-ios',
+    'routing_action_proxy': 'Via Usque-ios',
     'nq_advanced_metrics': 'Geavanceerde meetwaarden',
     'nq_attention_count': '{count} vragen aandacht',
     'welcome_body':
@@ -245,7 +245,7 @@ const kUxRefinementCatalogs = <String, Map<String, String>>{
   'it': {
     'hide_from_recents': "Nascondi dalle app recenti",
     'hide_from_recents_help':
-        "Nasconde usque-ios dall’elenco delle app recenti. Puoi riaprirlo tramite l’icona dell’app.",
+        "Nasconde Usque-ios dall’elenco delle app recenti. Puoi riaprirlo tramite l’icona dell’app.",
     'hide_recents_failed':
         "Impossibile confermare l’impostazione delle app recenti. Riprova prima di affidarti a questa funzione.",
     'hide_recents_loading': "Verifica dell’impostazione delle app recenti…",
@@ -256,7 +256,7 @@ const kUxRefinementCatalogs = <String, Map<String, String>>{
     'proxy_listeners_group': 'Proxy locali',
     'routing_action_direct': 'Diretto',
     'routing_action_reject': 'Blocca',
-    'routing_action_proxy': 'Tramite usque-ios',
+    'routing_action_proxy': 'Tramite Usque-ios',
     'nq_advanced_metrics': 'Metriche avanzate',
     'nq_attention_count': '{count} da controllare',
     'welcome_body':
@@ -268,7 +268,7 @@ const kUxRefinementCatalogs = <String, Map<String, String>>{
   'ru': {
     'hide_from_recents': "Скрывать из недавних приложений",
     'hide_from_recents_help':
-        "Скрывает usque-ios из списка недавних приложений. Открыть его снова можно через значок приложения.",
+        "Скрывает Usque-ios из списка недавних приложений. Открыть его снова можно через значок приложения.",
     'hide_recents_failed':
         "Не удалось подтвердить настройку недавних приложений. Повторите попытку, прежде чем полагаться на эту функцию.",
     'hide_recents_loading': "Проверка настройки недавних приложений…",
@@ -279,7 +279,7 @@ const kUxRefinementCatalogs = <String, Map<String, String>>{
     'proxy_listeners_group': 'Локальные прокси',
     'routing_action_direct': 'Напрямую',
     'routing_action_reject': 'Блокировать',
-    'routing_action_proxy': 'Через usque-ios',
+    'routing_action_proxy': 'Через Usque-ios',
     'nq_advanced_metrics': 'Расширенные показатели',
     'nq_attention_count': 'Требуют внимания: {count}',
     'welcome_body':
@@ -291,7 +291,7 @@ const kUxRefinementCatalogs = <String, Map<String, String>>{
   'uk': {
     'hide_from_recents': "Приховувати з нещодавніх програм",
     'hide_from_recents_help':
-        "Приховує usque-ios зі списку нещодавніх програм. Відкрити його знову можна через значок програми.",
+        "Приховує Usque-ios зі списку нещодавніх програм. Відкрити його знову можна через значок програми.",
     'hide_recents_failed':
         "Не вдалося підтвердити налаштування нещодавніх програм. Спробуйте ще раз, перш ніж покладатися на цю функцію.",
     'hide_recents_loading': "Перевірка налаштування нещодавніх програм…",
@@ -302,7 +302,7 @@ const kUxRefinementCatalogs = <String, Map<String, String>>{
     'proxy_listeners_group': 'Локальні проксі',
     'routing_action_direct': 'Напряму',
     'routing_action_reject': 'Блокувати',
-    'routing_action_proxy': 'Через usque-ios',
+    'routing_action_proxy': 'Через Usque-ios',
     'nq_advanced_metrics': 'Розширені показники',
     'nq_attention_count': 'Потребують уваги: {count}',
     'welcome_body':
@@ -314,7 +314,7 @@ const kUxRefinementCatalogs = <String, Map<String, String>>{
   'pl': {
     'hide_from_recents': "Ukryj w ostatnich aplikacjach",
     'hide_from_recents_help':
-        "Ukrywa usque-ios na liście ostatnich aplikacji. Otwórz ponownie za pomocą ikony aplikacji.",
+        "Ukrywa Usque-ios na liście ostatnich aplikacji. Otwórz ponownie za pomocą ikony aplikacji.",
     'hide_recents_failed':
         "Nie udało się potwierdzić ustawienia ostatnich aplikacji. Spróbuj ponownie, zanim polegasz na tej funkcji.",
     'hide_recents_loading': "Sprawdzanie ustawienia ostatnich aplikacji…",
@@ -325,7 +325,7 @@ const kUxRefinementCatalogs = <String, Map<String, String>>{
     'proxy_listeners_group': 'Lokalne proxy',
     'routing_action_direct': 'Bezpośrednio',
     'routing_action_reject': 'Blokuj',
-    'routing_action_proxy': 'Przez usque-ios',
+    'routing_action_proxy': 'Przez Usque-ios',
     'nq_advanced_metrics': 'Zaawansowane wskaźniki',
     'nq_attention_count': 'Wymaga uwagi: {count}',
     'welcome_body':
@@ -337,7 +337,7 @@ const kUxRefinementCatalogs = <String, Map<String, String>>{
   'fa': {
     'hide_from_recents': "پنهان کردن از برنامه‌های اخیر",
     'hide_from_recents_help':
-        "usque-ios را از فهرست برنامه‌های اخیر پنهان می‌کند. با نماد برنامه دوباره آن را باز کنید.",
+        "Usque-ios را از فهرست برنامه‌های اخیر پنهان می‌کند. با نماد برنامه دوباره آن را باز کنید.",
     'hide_recents_failed':
         "تنظیم برنامه‌های اخیر تأیید نشد. پیش از اتکا به این قابلیت دوباره تلاش کنید.",
     'hide_recents_loading': "در حال بررسی تنظیم برنامه‌های اخیر…",
@@ -348,7 +348,7 @@ const kUxRefinementCatalogs = <String, Map<String, String>>{
     'proxy_listeners_group': 'پروکسی‌های محلی',
     'routing_action_direct': 'مستقیم',
     'routing_action_reject': 'مسدود کردن',
-    'routing_action_proxy': 'از طریق usque-ios',
+    'routing_action_proxy': 'از طریق Usque-ios',
     'nq_advanced_metrics': 'شاخص‌های پیشرفته',
     'nq_attention_count': '{count} مورد نیاز به توجه دارد',
     'welcome_body':
@@ -360,7 +360,7 @@ const kUxRefinementCatalogs = <String, Map<String, String>>{
   'ar': {
     'hide_from_recents': "الإخفاء من التطبيقات الأخيرة",
     'hide_from_recents_help':
-        "يخفي usque-ios من قائمة التطبيقات الأخيرة. يمكنك فتحه مجددًا باستخدام أيقونة التطبيق.",
+        "يخفي Usque-ios من قائمة التطبيقات الأخيرة. يمكنك فتحه مجددًا باستخدام أيقونة التطبيق.",
     'hide_recents_failed':
         "تعذّر تأكيد إعداد التطبيقات الأخيرة. أعد المحاولة قبل الاعتماد على هذه الميزة.",
     'hide_recents_loading': "جارٍ التحقق من إعداد التطبيقات الأخيرة…",
@@ -371,7 +371,7 @@ const kUxRefinementCatalogs = <String, Map<String, String>>{
     'proxy_listeners_group': 'الوكلاء المحليون',
     'routing_action_direct': 'مباشر',
     'routing_action_reject': 'حظر',
-    'routing_action_proxy': 'عبر usque-ios',
+    'routing_action_proxy': 'عبر Usque-ios',
     'nq_advanced_metrics': 'مقاييس متقدمة',
     'nq_attention_count': '{count} تحتاج إلى انتباه',
     'welcome_body':
@@ -383,7 +383,7 @@ const kUxRefinementCatalogs = <String, Map<String, String>>{
   'id': {
     'hide_from_recents': "Sembunyikan dari aplikasi terbaru",
     'hide_from_recents_help':
-        "Sembunyikan usque-ios dari daftar aplikasi terbaru. Buka kembali melalui ikon aplikasi.",
+        "Sembunyikan Usque-ios dari daftar aplikasi terbaru. Buka kembali melalui ikon aplikasi.",
     'hide_recents_failed':
         "Pengaturan aplikasi terbaru tidak dapat dikonfirmasi. Coba lagi sebelum mengandalkan fitur ini.",
     'hide_recents_loading': "Memeriksa pengaturan aplikasi terbaru…",
@@ -394,7 +394,7 @@ const kUxRefinementCatalogs = <String, Map<String, String>>{
     'proxy_listeners_group': 'Proksi lokal',
     'routing_action_direct': 'Langsung',
     'routing_action_reject': 'Blokir',
-    'routing_action_proxy': 'Melalui usque-ios',
+    'routing_action_proxy': 'Melalui Usque-ios',
     'nq_advanced_metrics': 'Metrik lanjutan',
     'nq_attention_count': '{count} perlu perhatian',
     'welcome_body':
@@ -406,7 +406,7 @@ const kUxRefinementCatalogs = <String, Map<String, String>>{
   'vi': {
     'hide_from_recents': "Ẩn khỏi ứng dụng gần đây",
     'hide_from_recents_help':
-        "Ẩn usque-ios khỏi danh sách ứng dụng gần đây. Mở lại bằng biểu tượng ứng dụng.",
+        "Ẩn Usque-ios khỏi danh sách ứng dụng gần đây. Mở lại bằng biểu tượng ứng dụng.",
     'hide_recents_failed':
         "Không thể xác nhận cài đặt ứng dụng gần đây. Hãy thử lại trước khi dựa vào tính năng này.",
     'hide_recents_loading': "Đang kiểm tra cài đặt ứng dụng gần đây…",
@@ -417,7 +417,7 @@ const kUxRefinementCatalogs = <String, Map<String, String>>{
     'proxy_listeners_group': 'Proxy cục bộ',
     'routing_action_direct': 'Trực tiếp',
     'routing_action_reject': 'Chặn',
-    'routing_action_proxy': 'Qua usque-ios',
+    'routing_action_proxy': 'Qua Usque-ios',
     'nq_advanced_metrics': 'Chỉ số nâng cao',
     'nq_attention_count': '{count} mục cần chú ý',
     'welcome_body':
@@ -429,7 +429,7 @@ const kUxRefinementCatalogs = <String, Map<String, String>>{
   'tr': {
     'hide_from_recents': "Son uygulamalardan gizle",
     'hide_from_recents_help':
-        "usque-ios uygulamasını son uygulamalar listesinden gizler. Uygulama simgesinden yeniden açabilirsiniz.",
+        "Usque-ios uygulamasını son uygulamalar listesinden gizler. Uygulama simgesinden yeniden açabilirsiniz.",
     'hide_recents_failed':
         "Son uygulamalar ayarı doğrulanamadı. Bu özelliğe güvenmeden önce yeniden deneyin.",
     'hide_recents_loading': "Son uygulamalar ayarı denetleniyor…",
@@ -440,7 +440,7 @@ const kUxRefinementCatalogs = <String, Map<String, String>>{
     'proxy_listeners_group': "Yerel proxy'ler",
     'routing_action_direct': 'Doğrudan',
     'routing_action_reject': 'Engelle',
-    'routing_action_proxy': 'usque-ios üzerinden',
+    'routing_action_proxy': 'Usque-ios üzerinden',
     'nq_advanced_metrics': 'Gelişmiş ölçümler',
     'nq_attention_count': '{count} öğe dikkat gerektiriyor',
     'welcome_body':
@@ -452,7 +452,7 @@ const kUxRefinementCatalogs = <String, Map<String, String>>{
   'th': {
     'hide_from_recents': "ซ่อนจากแอปล่าสุด",
     'hide_from_recents_help':
-        "ซ่อน usque-ios จากรายการแอปล่าสุด เปิดอีกครั้งได้จากไอคอนแอป",
+        "ซ่อน Usque-ios จากรายการแอปล่าสุด เปิดอีกครั้งได้จากไอคอนแอป",
     'hide_recents_failed':
         "ยืนยันการตั้งค่าแอปล่าสุดไม่ได้ โปรดลองอีกครั้งก่อนใช้คุณสมบัตินี้",
     'hide_recents_loading': "กำลังตรวจสอบการตั้งค่าแอปล่าสุด…",
@@ -463,7 +463,7 @@ const kUxRefinementCatalogs = <String, Map<String, String>>{
     'proxy_listeners_group': 'พร็อกซีในเครื่อง',
     'routing_action_direct': 'เชื่อมต่อตรง',
     'routing_action_reject': 'บล็อก',
-    'routing_action_proxy': 'ผ่าน usque-ios',
+    'routing_action_proxy': 'ผ่าน Usque-ios',
     'nq_advanced_metrics': 'ตัวชี้วัดขั้นสูง',
     'nq_attention_count': 'ต้องตรวจสอบ {count} รายการ',
     'welcome_body':

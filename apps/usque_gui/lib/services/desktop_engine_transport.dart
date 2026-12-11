@@ -212,7 +212,7 @@ class DesktopEngineTransport {
         .listen(
           (Object? value) {
             if (value is! Uint8List) {
-              debugPrint('usque-ios: ignored invalid engine event frame type.');
+              debugPrint('Usque-ios: ignored invalid engine event frame type.');
               return;
             }
             if (!controller.isClosed) {
@@ -251,7 +251,7 @@ class DesktopEngineTransport {
   Future<void> ensureStarted() async {
     _throwIfDisposed();
     if (_relaunching) {
-      throw const EngineException('ENGINE_CLOSED', 'usque-ios is restarting.');
+      throw const EngineException('ENGINE_CLOSED', 'Usque-ios is restarting.');
     }
     if (_isTestTransport && _startCount > 0) return;
     final existing = _starting;
@@ -399,7 +399,7 @@ class DesktopEngineTransport {
     if (_relaunching) {
       throw const EngineException(
         'MACOS_AGENT_BUSY',
-        'usque-ios is restarting.',
+        'Usque-ios is restarting.',
       );
     }
     _relaunching = true;
@@ -431,7 +431,7 @@ class DesktopEngineTransport {
     if (_disposed) {
       throw const EngineException(
         'ENGINE_CLOSED',
-        'The usque-ios Engine client has already closed.',
+        'The Usque-ios Engine client has already closed.',
       );
     }
   }
@@ -516,7 +516,7 @@ class DesktopEngineTransport {
       process.kill();
       throw const EngineException(
         'ENGINE_CLOSED',
-        'The usque-ios Engine client has already closed.',
+        'The Usque-ios Engine client has already closed.',
       );
     }
     _process = process;
@@ -566,7 +566,7 @@ class DesktopEngineTransport {
         final stderr = stderrCapture.text();
         throw EngineException(
           'ENGINE_START_FAILED',
-          'The local usque-ios Engine exited during startup with code $code'
+          'The local Usque-ios Engine exited during startup with code $code'
               '${stderr.isEmpty ? '.' : ': $stderr'}',
         );
       }
@@ -608,7 +608,7 @@ class DesktopEngineTransport {
       throw EngineException(
         error.code,
         error.message ??
-            'The local usque-ios Engine did not create its Named Pipe in time.',
+            'The local Usque-ios Engine did not create its Named Pipe in time.',
       );
     }
   }

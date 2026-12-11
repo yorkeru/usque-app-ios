@@ -151,12 +151,12 @@ def main() -> int:
             "so FLUTTER_BUILD_NAME and FLUTTER_BUILD_NUMBER expand",
         )
     require(
-        "title: 'usque-ios'" in (ROOT / "apps/usque_gui/lib/app.dart").read_text()
-        and app_info.get("CFBundleDisplayName") == "usque-ios"
-        and app_info.get("CFBundleName") == "usque-ios"
-        and extension_info.get("CFBundleDisplayName") == "usque-ios"
-        and 'private static let displayName = "usque-ios"' in control,
-        "iOS app, tunnel extension, and VPN settings must display usque-ios",
+        "title: 'Usque-ios'" in (ROOT / "apps/usque_gui/lib/app.dart").read_text()
+        and app_info.get("CFBundleDisplayName") == "Usque-ios"
+        and app_info.get("CFBundleName") == "Usque-ios"
+        and extension_info.get("CFBundleDisplayName") == "Usque-ios"
+        and 'private static let displayName = "Usque-ios"' in control,
+        "iOS app, tunnel extension, and VPN settings must display Usque-ios",
     )
     require(
         "IOSVPNControlPlane.register(with: registrar)" in app_delegate,
@@ -195,7 +195,8 @@ def main() -> int:
     require(
         "UIDocumentPickerDelegate" in engine
         and "UIDocumentPickerViewController(forExporting: [url], asCopy: true)" in engine
-        and "IOSOnboardingDiagnosticsReport.make(supportContext: context)" in engine
+        and "IOSOnboardingDiagnosticsReport.make(supportContext: context, vpn: vpn)" in engine
+        and "IOSVPNDiagnostics.collect" in engine
         and "allowedPhases: Set<String>" in engine
         and "allowedFailureCategories: Set<String>" in engine
         and 'code: "IOS_DIAGNOSTICS_EXPORT_IN_PROGRESS"' in engine
@@ -261,7 +262,7 @@ def main() -> int:
     require(
         "usque_macos_ios_session_configuration_json" in runtime_header
         and "usque_macos_ios_session_configuration_json" in runtime_ffi
-        and "session_configuration_from_flutter_json" in runtime_ffi,
+        and "session_configuration_with_stage" in runtime_ffi,
         "Runner must call the Rust iOS profile-to-session configuration adapter",
     )
     require(
@@ -690,7 +691,7 @@ def main() -> int:
     )
     require(
         "flutter build ios --simulator --debug --no-pub" in workflow
-        and "flutter build ios --release --no-codesign --no-pub --build-number 32" in workflow,
+        and "flutter build ios --release --no-codesign --no-pub --build-number 33" in workflow,
         "iOS CI must use debug mode for simulator builds and release mode for device builds",
     )
     simulator_version_check = "Verify simulator app and Packet Tunnel version metadata"
@@ -714,18 +715,18 @@ def main() -> int:
     require(
         "build_test_ipa:" in workflow
         and workflow.count(device_test_ipa_condition) == 2
-        and 'Set :CFBundleDisplayName "usque-ios TEST"' in workflow
+        and 'Set :CFBundleDisplayName "Usque-ios TEST"' in workflow
         and "Payload/Runner.app/PlugIns/PacketTunnel.appex/Info.plist" in workflow
         and 'app.get("USQUEDeviceTestBuild") != "YES"' in workflow
         and 'extension.get("USQUEDeviceTestBuild") != "YES"' in workflow
-        and 'app.get("CFBundleDisplayName") != "usque-ios TEST"' in workflow
+        and 'app.get("CFBundleDisplayName") != "Usque-ios TEST"' in workflow
         and 'for key in ("CFBundleShortVersionString", "CFBundleVersion"):' in workflow
         and "extension.get(key) != value" in workflow
         and 'for bundle in "$app" "$extension"; do' in workflow
         and '/usr/bin/codesign -dv --verbose=2 "$bundle"' in workflow
         and "Payload/Runner.app/_CodeSignature/" in workflow
         and "Payload/Runner.app/PlugIns/PacketTunnel.appex/_CodeSignature/" in workflow
-        and "usque-ios-device-test-unsigned-ipa" in workflow,
+        and "Usque-ios-device-test-unsigned-ipa" in workflow,
         "the explicit device-test workflow must validate test markers, matching version metadata and unsigned app/extension bundles while allowing nested framework signatures",
     )
     require(

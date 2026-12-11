@@ -13,6 +13,7 @@ import '../widgets/context_help_button.dart';
 import '../widgets/controller_selector.dart';
 import '../widgets/direct_dns_editor.dart';
 import '../widgets/endpoint_fields.dart';
+import '../widgets/ios_export_panel.dart';
 import '../widgets/save_changes_bar.dart';
 import '../widgets/tv_text_input.dart';
 import '../widgets/unsaved_changes_guard.dart';
@@ -129,6 +130,11 @@ class _AdvancedSettingsScreenState extends State<AdvancedSettingsScreen> {
         ? scene.name
         : null;
   }
+
+  /// Export-only iOS builds (the Packet Tunnel cannot run, or its capability
+  /// is still unknown) hide options that only the built-in VPN reads; the
+  /// saved values stay in the profile and are submitted unchanged.
+  bool get _hideTunnelOnly => widget.controller.iosExportOnly;
 
   int get _maxMasqueConnections =>
       (widget.controller.engineCapabilities?.maxMasqueConnections ?? 0)
@@ -422,28 +428,49 @@ class _AdvancedSettingsScreenState extends State<AdvancedSettingsScreen> {
           child: PanelStack(
             spacing: 32,
             children: <Widget>[
-              _protectionSection(managedQuic: managedQuic),
+              if (widget.controller.iosExportOnly)
+                WarningBanner(
+                  key: const ValueKey('advanced-ios-export-only-note'),
+                  title: null,
+                  message: IosExportText(
+                    chinese: strings.languageCode == 'zh',
+                  ).advancedNote,
+                ),
+              if (!_hideTunnelOnly ||
+                  managedQuic ||
+                  (widget
+                          .controller
+                          .engineCapabilities
+                          ?.applicationQuicBlocking ??
+                      false))
+                _protectionSection(managedQuic: managedQuic),
               WarningBanner(
                 title: null,
                 message: strings.get('advanced_warning'),
               ),
               _warpDnsSection(),
-              DirectDnsEditor(
-                key: _directDnsKey,
-                grouped: true,
-                value: _directDns,
-                resetRevision: _dnsResetRevision,
-                enabled: !_saving,
-                encryptedAvailable:
-                    widget.controller.engineCapabilities?.encryptedDirectDns ??
-                    false,
-                strings: strings,
-                onChanged: (value) => setState(() {
-                  _directDns = value;
-                  _saved = false;
-                  _validationError = null;
-                }),
-              ),
+              if (!_hideTunnelOnly ||
+                  (widget.controller.engineCapabilities?.encryptedDirectDns ??
+                      false))
+                DirectDnsEditor(
+                  key: _directDnsKey,
+                  grouped: true,
+                  value: _directDns,
+                  resetRevision: _dnsResetRevision,
+                  enabled: !_saving,
+                  encryptedAvailable:
+                      widget
+                          .controller
+                          .engineCapabilities
+                          ?.encryptedDirectDns ??
+                      false,
+                  strings: strings,
+                  onChanged: (value) => setState(() {
+                    _directDns = value;
+                    _saved = false;
+                    _validationError = null;
+                  }),
+                ),
               _endpointSection(),
               _transportSection(l4Available: l4Available),
             ],
@@ -457,50 +484,58 @@ class _AdvancedSettingsScreenState extends State<AdvancedSettingsScreen> {
     final strings = widget.controller.strings;
     final quicBlocking =
         widget.controller.engineCapabilities?.applicationQuicBlocking == true;
+    // The iOS Packet Tunnel ignores this preference:
+    // backend::packet_tunnel_profile always clears allow_lan.
+    final ios = defaultTargetPlatform == TargetPlatform.iOS;
+    final showQuic = managedQuic || quicBlocking || !_hideTunnelOnly;
     return RowTileTheme(
       child: ContentGroup(
         title: strings.get('routing_protection'),
         children: <Widget>[
-          ContentSection(
-            padding: RowInsets.tile,
-            child: SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              secondary: const Icon(LucideIcons.house),
-              title: Text(strings.get('allow_lan')),
-              value: _allowLan,
-              onChanged: _saving
-                  ? null
-                  : (value) => setState(() => _allowLan = value),
-            ),
-          ),
-          ContentSection(
-            padding: RowInsets.tile,
-            child: SwitchListTile(
-              key: const ValueKey('disable-quic-switch'),
-              focusNode: _focus[8],
-              contentPadding: EdgeInsets.zero,
-              secondary: const Icon(LucideIcons.ban),
-              title: Text(strings.get('disable_quic')),
-              subtitle: Text(
-                managedQuic
-                    ? strings.get('disable_quic_managed')
-                    : quicBlocking
-                    ? strings.get('disable_quic_help')
-                    : strings.get('disable_quic_unsupported'),
+          if (!_hideTunnelOnly)
+            ContentSection(
+              padding: RowInsets.tile,
+              child: SwitchListTile(
+                key: const ValueKey('allow-lan-switch'),
+                contentPadding: EdgeInsets.zero,
+                secondary: const Icon(LucideIcons.house),
+                title: Text(strings.get('allow_lan')),
+                subtitle: ios ? Text(strings.iosVpnOptionUnsupported) : null,
+                value: _allowLan,
+                onChanged: _saving || ios
+                    ? null
+                    : (value) => setState(() => _allowLan = value),
               ),
-              // The exit policy is effective without changing the
-              // user's saved preference or this page's manual draft.
-              value: managedQuic || _disableQuic,
-              onChanged: _saving || managedQuic || !quicBlocking
-                  ? null
-                  : (value) => setState(() {
-                      _disableQuic = value;
-                      _saved = false;
-                      _validationError = null;
-                      _saveError = null;
-                    }),
             ),
-          ),
+          if (showQuic)
+            ContentSection(
+              padding: RowInsets.tile,
+              child: SwitchListTile(
+                key: const ValueKey('disable-quic-switch'),
+                focusNode: _focus[8],
+                contentPadding: EdgeInsets.zero,
+                secondary: const Icon(LucideIcons.ban),
+                title: Text(strings.get('disable_quic')),
+                subtitle: Text(
+                  managedQuic
+                      ? strings.get('disable_quic_managed')
+                      : quicBlocking
+                      ? strings.get('disable_quic_help')
+                      : strings.get('disable_quic_unsupported'),
+                ),
+                // The exit policy is effective without changing the
+                // user's saved preference or this page's manual draft.
+                value: managedQuic || _disableQuic,
+                onChanged: _saving || managedQuic || !quicBlocking
+                    ? null
+                    : (value) => setState(() {
+                        _disableQuic = value;
+                        _saved = false;
+                        _validationError = null;
+                        _saveError = null;
+                      }),
+              ),
+            ),
         ],
       ),
     );
@@ -715,12 +750,15 @@ class _AdvancedSettingsScreenState extends State<AdvancedSettingsScreen> {
               ),
               ButtonSegment(value: 'http3', label: Text(strings.get('http3'))),
               ButtonSegment(value: 'http2', label: Text(strings.get('http2'))),
-              ButtonSegment(
-                value: 'l4',
-                label: Text(strings.get('l4_mode')),
-                enabled: l4Available,
-                tooltip: l4Available ? null : strings.get('l4_unsupported'),
-              ),
+              if (l4Available ||
+                  !_hideTunnelOnly ||
+                  _dataPlane == DataPlaneMode.l4Proxy)
+                ButtonSegment(
+                  value: 'l4',
+                  label: Text(strings.get('l4_mode')),
+                  enabled: l4Available,
+                  tooltip: l4Available ? null : strings.get('l4_unsupported'),
+                ),
             ],
             selected: <String>{
               _dataPlane == DataPlaneMode.l4Proxy ? 'l4' : _transport.name,
@@ -768,8 +806,13 @@ class _AdvancedSettingsScreenState extends State<AdvancedSettingsScreen> {
         ],
         const SizedBox(height: 16),
         _transportTuning(),
-        const SizedBox(height: 20),
-        _tlsFingerprintPicker(),
+        if (!_hideTunnelOnly ||
+            (widget.controller.engineCapabilities?.tlsFingerprints ??
+                    const <TlsFingerprint>[])
+                .isNotEmpty) ...<Widget>[
+          const SizedBox(height: 20),
+          _tlsFingerprintPicker(),
+        ],
       ],
     );
   }
@@ -932,55 +975,62 @@ class _AdvancedSettingsScreenState extends State<AdvancedSettingsScreen> {
         decoration: InputDecoration(labelText: strings.get('mtu')),
         validator: _validateMtu,
       );
+      final showCc = algorithms.isNotEmpty || !_hideTunnelOnly;
+      final showMasqueConnections =
+          _masqueConnectionsSupported || !_hideTunnelOnly;
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          ResponsiveEndpointFields(children: [ccPicker, mtu]),
-          const SizedBox(height: 8),
-          Semantics(
-            liveRegion: true,
-            child: HintText(
-              hint,
-              key: pending && !h2 && algorithms.isNotEmpty
-                  ? const ValueKey('congestion-control-pending')
-                  : null,
-            ),
-          ),
-          const SizedBox(height: 16),
-          KeyedSubtree(
-            key: const ValueKey('masque-connections'),
-            child: tvTextFormField(
-              key: _fieldKeys[7],
-              focusNode: _focus[9],
-              enabled: !_saving && _masqueConnectionsSupported,
-              controller: _masqueConnections,
-              onChanged: (_) => _edited(),
-              keyboardType: TextInputType.number,
-              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-              decoration: InputDecoration(
-                labelText: strings.get('masque_connections'),
+          ResponsiveEndpointFields(children: [if (showCc) ccPicker, mtu]),
+          if (showCc) ...<Widget>[
+            const SizedBox(height: 8),
+            Semantics(
+              liveRegion: true,
+              child: HintText(
+                hint,
+                key: pending && !h2 && algorithms.isNotEmpty
+                    ? const ValueKey('congestion-control-pending')
+                    : null,
               ),
-              validator: (value) {
-                if (!_masqueConnectionsSupported) return null;
-                final count = int.tryParse(value?.trim() ?? '');
-                return count == null ||
-                        count < 1 ||
-                        count > _maxMasqueConnections
-                    ? '1–$_maxMasqueConnections'
-                    : null;
-              },
             ),
-          ),
-          const SizedBox(height: 8),
-          HintText(
-            strings
-                .get(
-                  _masqueConnectionsSupported
-                      ? 'masque_connections_help'
-                      : 'masque_connections_unsupported',
-                )
-                .replaceAll('{max}', _maxMasqueConnections.toString()),
-          ),
+          ],
+          if (showMasqueConnections) ...<Widget>[
+            const SizedBox(height: 16),
+            KeyedSubtree(
+              key: const ValueKey('masque-connections'),
+              child: tvTextFormField(
+                key: _fieldKeys[7],
+                focusNode: _focus[9],
+                enabled: !_saving && _masqueConnectionsSupported,
+                controller: _masqueConnections,
+                onChanged: (_) => _edited(),
+                keyboardType: TextInputType.number,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                decoration: InputDecoration(
+                  labelText: strings.get('masque_connections'),
+                ),
+                validator: (value) {
+                  if (!_masqueConnectionsSupported) return null;
+                  final count = int.tryParse(value?.trim() ?? '');
+                  return count == null ||
+                          count < 1 ||
+                          count > _maxMasqueConnections
+                      ? '1–$_maxMasqueConnections'
+                      : null;
+                },
+              ),
+            ),
+            const SizedBox(height: 8),
+            HintText(
+              strings
+                  .get(
+                    _masqueConnectionsSupported
+                        ? 'masque_connections_help'
+                        : 'masque_connections_unsupported',
+                  )
+                  .replaceAll('{max}', _maxMasqueConnections.toString()),
+            ),
+          ],
         ],
       );
     },
@@ -1210,6 +1260,11 @@ class _AdvancedSettingsScreenState extends State<AdvancedSettingsScreen> {
     }
     final current = widget.controller.activeProfile;
     var reset = current.resetAdvancedDefaults();
+    if (widget.controller.engineCapabilities?.automaticEndpoints == false) {
+      // Engines without automatic endpoint selection (iOS) keep the default
+      // addresses as a custom endpoint, so the reset can still be applied.
+      reset = reset.copyWith(endpointSelection: EndpointSelection.custom);
+    }
     if (_zeroTrustEndpointIpsManaged) {
       final status = widget.controller.identityStatus(current.id);
       final restoreRegistered =

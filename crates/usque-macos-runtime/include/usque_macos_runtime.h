@@ -18,6 +18,13 @@ int32_t usque_macos_register_ios_consumer_identity(const uint8_t *, size_t, Usqu
 /* Enrolls a new WARP WireGuard device over the host network and returns a
    wg-quick configuration in out; caller zeroes and frees it with buffer_free. */
 int32_t usque_macos_generate_warp_wireguard_config(UsqueMacosBuffer *);
+/* Same enrollment, adjusted to the flat profile where WireGuard can follow it
+   (MTU, DNS, IPv4-only, ports 500/1701/2408/4500). -2 = invalid profile. */
+int32_t usque_macos_generate_warp_wireguard_config_for_profile(const uint8_t *, size_t, UsqueMacosBuffer *);
+/* Builds a client export (1 Stash YAML, 2 Shadowrocket link, 3 Hiddify link)
+   from a portable identity and the flat profile. -2 profile, -3 identity.
+   Output holds a private key: caller zeroes and frees it with buffer_free. */
+int32_t usque_macos_export_masque_client_config(const uint8_t *, size_t, const uint8_t *, size_t, uint32_t, UsqueMacosBuffer *);
 /* Returns zero only if the bounded portable identity parses successfully. */
 int32_t usque_macos_validate_warp_identity(const uint8_t *, size_t);
 /* Strictly maps the flat Flutter iOS profile to Rust SessionConfiguration JSON.

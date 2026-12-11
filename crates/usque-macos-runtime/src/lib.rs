@@ -3,6 +3,7 @@
 //! Compilation and isolated tests do not certify Network Extension deployment.
 //! Production capability remains false until signed route/leak tests pass.
 pub mod backend;
+pub mod client_export;
 pub mod controller;
 pub mod credential_rpc;
 pub mod credentials;

@@ -2,7 +2,7 @@ const kMacDesktopFa = <String, String>{
   "macos_keychain_locked":
       "برای باز کردن قفل این حساب در دسته‌کلید، متصل شوید.",
   "macos_keychain_permission":
-      "دسترسی به حساب در انتظار تأیید است. دوباره روی «اتصال» کلیک کنید و به usque-ios اجازه دهید حساب را از دسته‌کلید ورود شما بخواند.",
+      "دسترسی به حساب در انتظار تأیید است. دوباره روی «اتصال» کلیک کنید و به Usque-ios اجازه دهید حساب را از دسته‌کلید ورود شما بخواند.",
   "macos_service_title": "سرویس پس‌زمینهٔ macOS",
   "macos_service_admin_hint":
       "تعمیر یا حذف سرویس و بازیابی شبکه به تأیید مدیر سیستم نیاز دارد.",
@@ -10,15 +10,15 @@ const kMacDesktopFa = <String, String>{
   "macos_service_incompatible": "سرویس در دسترس نیست یا سازگار نیست",
   "macos_service_installed": "نصب شده",
   "macos_service_install_hint":
-      "رابط TUN و پراکسی سیستم از این سرویس استفاده می‌کنند. نصب را با دسترسی مدیر تأیید کنید. پس از پایان نصب، usque-ios خودکار دوباره باز می‌شود.",
+      "رابط TUN و پراکسی سیستم از این سرویس استفاده می‌کنند. نصب را با دسترسی مدیر تأیید کنید. پس از پایان نصب، Usque-ios خودکار دوباره باز می‌شود.",
   "macos_service_refresh": "تازه‌سازی وضعیت سرویس",
   "macos_service_more": "سایر اقدامات سرویس",
   "macos_service_status_failed":
       "خواندن وضعیت سرویس ممکن نشد. وضعیت را تازه‌سازی کنید و دوباره تلاش کنید.",
   "macos_service_relaunch_failed":
-      "سرویس نصب شد. بازیابی شبکه را بررسی کنید، سپس از usque-ios خارج شوید و آن را دوباره باز کنید.",
+      "سرویس نصب شد. بازیابی شبکه را بررسی کنید، سپس از Usque-ios خارج شوید و آن را دوباره باز کنید.",
   "macos_service_helper_missing":
-      "usque-ios را از بسته‌ای دوباره نصب کنید که نصب‌کنندهٔ سرویس را داشته باشد.",
+      "Usque-ios را از بسته‌ای دوباره نصب کنید که نصب‌کنندهٔ سرویس را داشته باشد.",
   "macos_service_version": "نسخه",
   "macos_service_protected": "محافظت از شبکه همچنان فعال است.",
   "macos_service_recovery": "بازیابی شبکه کامل نشده است.",
@@ -28,7 +28,7 @@ const kMacDesktopFa = <String, String>{
   "macos_service_preflight": "بررسی اولیهٔ شبکه موفق نبود.",
   "macos_service_failed": "عملیات کامل نشد. می‌توانید دوباره تلاش کنید.",
   "macos_service_restart":
-      "برای اعمال تغییر سرویس، usque-ios را دوباره باز کنید.",
+      "برای اعمال تغییر سرویس، Usque-ios را دوباره باز کنید.",
   "macos_service_disconnect":
       "پیش از انجام عملیات روی سرویس، اتصال را قطع کنید.",
   "macos_service_repair": "تعمیر / به‌روزرسانی",
@@ -36,9 +36,9 @@ const kMacDesktopFa = <String, String>{
   "macos_service_restore": "بازیابی شبکه",
   "macos_service_uninstall": "حذف سرویس",
   "macos_install_required":
-      "usque-ios را به پوشهٔ برنامه‌ها بکشید، همان نسخه را باز کنید و دوباره تلاش کنید.",
+      "Usque-ios را به پوشهٔ برنامه‌ها بکشید، همان نسخه را باز کنید و دوباره تلاش کنید.",
   "macos_login_approval":
-      "در تنظیمات سیستم ← عمومی ← موارد ورود، به usque-ios اجازه دهید و دوباره تلاش کنید.",
+      "در تنظیمات سیستم ← عمومی ← موارد ورود، به Usque-ios اجازه دهید و دوباره تلاش کنید.",
   "macos_login_failed":
       "macOS نتوانست مورد ورود را تغییر دهد. موارد ورود را در تنظیمات سیستم بررسی کنید و دوباره تلاش کنید.",
   "macos_proxy_agent_required":

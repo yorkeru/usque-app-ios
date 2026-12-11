@@ -440,6 +440,7 @@ class AppController extends ChangeNotifier {
   /// Shared by the Home control and native menu-bar connection action. An
   /// in-flight connection remains cancellable while unrelated writes are busy.
   bool get connectionActionEnabled =>
+      !iosExportOnly &&
       _exitCleanup == null &&
       (!busy || snapshot.isTransitional) &&
       snapshot.phase != ConnectionPhase.disconnecting &&
@@ -452,7 +453,7 @@ class AppController extends ChangeNotifier {
       busy ||
       snapshot.isTransitional ||
       snapshot.errorCode == 'WINDOWS_RECOVERY_BLOCKED' ||
-      !networkSettings.supported ||
+      !(networkSettings.supported || iosStoredNetworkSettings) ||
       networkSettings.unconfirmed ||
       networkSettings.state?.status == NetworkSettingsApplyStatus.applying ||
       networkSettings.state?.operationId != null &&
@@ -599,7 +600,7 @@ class AppController extends ChangeNotifier {
         } on Object {
           throw const EngineException(
             'MACOS_SERVICE_RELAUNCH_FAILED',
-            'The service is installed. Reopen usque-ios.',
+            'The service is installed. Reopen Usque-ios.',
           );
         }
       } else {
@@ -631,6 +632,54 @@ class AppController extends ChangeNotifier {
     TargetPlatform.iOS => engineCapabilities?.vpn == true,
     _ => true,
   };
+
+  /// iOS builds whose signature cannot run the Packet Tunnel (for example a
+  /// free Apple ID through SideStore, which rewrites the bundle identifiers).
+  /// The connect control is disabled and Home offers configuration exports.
+  /// Unknown capabilities count as unavailable so a switch that cannot work
+  /// is never offered.
+  bool get iosExportOnly =>
+      defaultTargetPlatform == TargetPlatform.iOS &&
+      engineCapabilities?.vpn != true;
+
+  /// iOS has no live network-settings channel: the Packet Tunnel and the
+  /// configuration exports both read the profile saved by the native bridge,
+  /// so Apply stores the profile there instead of reconfiguring a session.
+  bool get iosStoredNetworkSettings =>
+      defaultTargetPlatform == TargetPlatform.iOS &&
+      !(engineCapabilities?.networkSettingsApplication ?? false);
+
+  /// Upstream's in-app updater downloads desktop and Android packages; iOS
+  /// test builds are installed from this repository's GitHub releases.
+  bool get inAppUpdatesSupported => defaultTargetPlatform != TargetPlatform.iOS;
+
+  /// Launch at sign-in, tray and similar desktop/Android shell preferences.
+  bool get startOnBootSupported => defaultTargetPlatform != TargetPlatform.iOS;
+
+  /// Leaves setup without a working VPN so exports stay reachable. The WARP
+  /// terms must already be accepted because exports register a WARP device.
+  Future<bool> skipOnboardingForExport() async {
+    if (_disposed ||
+        _clearing ||
+        onboardingComplete ||
+        _onboardingSubmitting ||
+        !iosExportOnly ||
+        !onboardingTermsAccepted) {
+      return false;
+    }
+    final saved = await _writeOnboardingPreference(
+      (preferences) =>
+          onboardingCompletionWriter?.call() ??
+          preferences.setBool('onboarding_complete', true),
+    );
+    if (_disposed || !saved) return false;
+    _onboardingPollTimer?.cancel();
+    lastError = null;
+    onboardingComplete = true;
+    _notifyListeners();
+    return true;
+  }
+
   bool get systemProxyOutputSupported => switch (defaultTargetPlatform) {
     TargetPlatform.linux ||
     TargetPlatform.macOS => engineCapabilities?.systemProxy == true,
@@ -669,7 +718,10 @@ class AppController extends ChangeNotifier {
         );
       }
     }
-    if (value.phase == ConnectionPhase.error &&
+    // Without a runnable Packet Tunnel there is no connection to report on;
+    // the native status read itself is expected to fail.
+    if (!iosExportOnly &&
+        value.phase == ConnectionPhase.error &&
         (value.errorCode != null || value.warning?.isNotEmpty == true)) {
       _setConnectionError(
         userFacingFailure(
@@ -691,6 +743,7 @@ class AppController extends ChangeNotifier {
   EngineCapabilities? get engineCapabilities => _engineCapabilities;
   set engineCapabilities(EngineCapabilities? value) {
     _engineCapabilities = value;
+    if (iosExportOnly && _lastErrorFromConnection) lastError = null;
     scenarios.setSupported(value?.connectionScenarios ?? false);
     _syncScenarioVisibility();
     quality.setEnabled(value?.networkQuality ?? false);
@@ -701,12 +754,21 @@ class AppController extends ChangeNotifier {
     if (newlySupported) unawaited(networkSettings.refresh());
   }
 
-  List<AppSection> get availableSections => const <AppSection>[
-    AppSection.home,
-    AppSection.profiles,
-    AppSection.proxy,
-    AppSection.settings,
-  ];
+  /// iOS has no local SOCKS5/HTTP listeners, system proxy or chained exits,
+  /// so its Proxy section would only hold controls that cannot work.
+  List<AppSection> get availableSections =>
+      defaultTargetPlatform == TargetPlatform.iOS
+      ? const <AppSection>[
+          AppSection.home,
+          AppSection.profiles,
+          AppSection.settings,
+        ]
+      : const <AppSection>[
+          AppSection.home,
+          AppSection.profiles,
+          AppSection.proxy,
+          AppSection.settings,
+        ];
   String? _lastError;
   bool _lastErrorFromConnection = false;
   String? get lastError => _lastError;
@@ -1037,9 +1099,14 @@ class AppController extends ChangeNotifier {
     // Queue required startup reads before optional work on the serialized
     // desktop transport; an update host must not delay keyring validation.
     final bootstrap = _finishBootstrap();
-    unawaited(diagnostics.restore(silent: true));
+    // The iOS bridge has no diagnostic sessions or connection timeline.
+    if (defaultTargetPlatform != TargetPlatform.iOS) {
+      unawaited(diagnostics.restore(silent: true));
+    }
     unawaited(_updateDownloader.cleanupStale());
-    if (updateChecksEnabled && !_startupUpdateCheckStarted) {
+    if (inAppUpdatesSupported &&
+        updateChecksEnabled &&
+        !_startupUpdateCheckStarted) {
       _startupUpdateCheckStarted = true;
       unawaited(_checkForUpdates(manual: false, silent: true));
     }
@@ -1994,6 +2061,7 @@ class AppController extends ChangeNotifier {
       _notifyListeners();
     } on EngineException catch (error) {
       if (!silent &&
+          !iosExportOnly &&
           !_disposed &&
           _observationVisible &&
           observation == _observationGeneration &&
@@ -2178,7 +2246,7 @@ class AppController extends ChangeNotifier {
   }
 
   Future<void> checkForUpdates() async {
-    if (updateOperationActive) return;
+    if (updateOperationActive || !inAppUpdatesSupported) return;
     await _checkForUpdates(manual: true, silent: false);
   }
 
@@ -2305,7 +2373,7 @@ class AppController extends ChangeNotifier {
         if (disconnected.phase != ConnectionPhase.disconnected) {
           throw const EngineException(
             'UPDATE_DISCONNECT_FAILED',
-            'usque-ios could not disconnect safely before installing the update.',
+            'Usque-ios could not disconnect safely before installing the update.',
           );
         }
         snapshot = disconnected;
@@ -2967,6 +3035,7 @@ class AppController extends ChangeNotifier {
       _engine.getAppIcon(packageName);
 
   Future<void> setStartOnBoot(bool value) async {
+    if (!startOnBootSupported) return;
     final previous = startOnBoot;
     startOnBoot = value;
     _notifyListeners();
@@ -3286,6 +3355,7 @@ class AppController extends ChangeNotifier {
     List<String>? changedFields,
   }) async {
     if (!profileWritesAllowed || updated.id != activeProfileId) return false;
+    if (iosStoredNetworkSettings) return _saveIosNetwork(updated);
     if (identityStatus(updated.id).provider == IdentityProvider.zeroTrust &&
         (changedFields ?? networkSettingsChangedFields(activeProfile, updated))
             .any(
@@ -3363,6 +3433,82 @@ class AppController extends ChangeNotifier {
       } else {
         _adsTimer?.cancel();
       }
+    }
+    return saved;
+  }
+
+  /// Saves the shared network settings into the native profile store that the
+  /// Packet Tunnel and configuration exports read. Nothing is restarted: a
+  /// running tunnel picks the change up on its next connection. Only a value
+  /// the user changed is checked against the engine's capabilities, so an
+  /// untouched default (for example the TLS fingerprint) cannot block a save.
+  Future<bool> _saveIosNetwork(UsqueProfile updated) async {
+    final current = activeProfile;
+    final capabilities = engineCapabilities;
+    String? rejection;
+    if (updated.endpointPresetRegion != current.endpointPresetRegion &&
+        updated.endpointPresetRegion != null &&
+        !(capabilities?.endpointPresets ?? false)) {
+      rejection = 'endpoint_preset_unsupported';
+    } else if (updated.endpointSelection != current.endpointSelection &&
+        updated.endpointSelection == EndpointSelection.automatic &&
+        !(capabilities?.automaticEndpoints ?? false)) {
+      rejection = 'endpoint_unsupported';
+    } else if (updated.tlsFingerprint != current.tlsFingerprint &&
+        !(capabilities?.tlsFingerprints.contains(updated.tlsFingerprint) ??
+            false)) {
+      rejection = 'tls_fingerprint_unsupported';
+    } else if (updated.dataPlane != current.dataPlane &&
+        updated.dataPlane == DataPlaneMode.l4Proxy &&
+        !(capabilities?.l4Available ?? false)) {
+      rejection = 'l4_unsupported';
+    }
+    if (rejection != null) {
+      lastError = strings.get(rejection);
+      _notifyListeners();
+      return false;
+    }
+    if (updated.vpnGate.enabled &&
+        !current.vpnGate.enabled &&
+        !(capabilities?.vpnGateTcp ?? false)) {
+      lastError = strings.vpnGateUnsupported;
+      _notifyListeners();
+      return false;
+    }
+    final generation = _dataGeneration;
+    final others = profiles
+        .where((profile) => profile.id != updated.id)
+        .toList(growable: false);
+    final saved = await _queueProfileMutation(() async {
+      await _engine.reconfigureActiveProfile(updated);
+      // Network settings are shared by every account. Keep the stored copy
+      // of the other accounts in step so switching accounts cannot make an
+      // export fall back to older values.
+      for (final other in others) {
+        final zeroTrust =
+            identityStatus(other.id).provider == IdentityProvider.zeroTrust;
+        await _engine.upsertProfile(
+          updated.copyWith(
+            id: other.id,
+            name: other.name,
+            endpointSelection: zeroTrust
+                ? EndpointSelection.custom
+                : updated.endpointSelection,
+            endpointIpv4: zeroTrust ? other.endpointIpv4 : updated.endpointIpv4,
+            endpointIpv6: zeroTrust ? other.endpointIpv6 : updated.endpointIpv6,
+          ),
+        );
+      }
+    }, optimistic: () {});
+    if (_disposed || generation != _dataGeneration) return false;
+    if (saved) {
+      sharedNetwork = updated;
+      profiles = [
+        for (final profile in profiles)
+          if (profile.id == updated.id) updated else profile,
+      ];
+      if (_lastErrorFromConnection || iosExportOnly) lastError = null;
+      _notifyListeners();
     }
     return saved;
   }

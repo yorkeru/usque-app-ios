@@ -105,7 +105,7 @@ jobs:
           LLVM_NM="$(find "$(rustc +"$RUST_TOOLCHAIN" --print sysroot)" -type f -path '*/bin/llvm-nm' -print -quit)"
           test -x "$LLVM_NM"
           "$LLVM_NM" --version
-          SYMBOL_FILE="$(mktemp "$RUNNER_TEMP/usque-ios-symbols.XXXXXX")"
+          SYMBOL_FILE="$(mktemp "$RUNNER_TEMP/Usque-ios-symbols.XXXXXX")"
           trap 'rm -f "$SYMBOL_FILE"' EXIT
           for archive in \
             target/ios/aarch64-apple-ios/release/libusque_macos_runtime.a \
@@ -124,6 +124,8 @@ jobs:
               _usque_macos_register_ios_consumer_identity \
               _usque_macos_validate_warp_identity \
               _usque_macos_generate_warp_wireguard_config \
+              _usque_macos_generate_warp_wireguard_config_for_profile \
+              _usque_macos_export_masque_client_config \
               _usque_macos_ios_session_configuration_json \
               _usque_macos_buffer_free; do
               if ! grep -Fq "$symbol" "$SYMBOL_FILE"; then
@@ -173,13 +175,13 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          build_log="$RUNNER_TEMP/usque-ios-simulator-build.log"
+          build_log="$RUNNER_TEMP/Usque-ios-simulator-build.log"
           if flutter build ios --simulator --debug --no-pub --verbose > "$build_log" 2>&1; then
             tail -n 30 "$build_log"
           else
             status=$?
             echo "Simulator build failed; showing linker and archive diagnostics:"
-            diagnostics_file="$RUNNER_TEMP/usque-ios-linker-diagnostics.log"
+            diagnostics_file="$RUNNER_TEMP/Usque-ios-linker-diagnostics.log"
             grep -iE -C 3 'Undefined symbol|duplicate symbol|ld:|error|failed|failure|fatal|issueType.*Error' "$build_log" > "$diagnostics_file" || true
             echo "First linker diagnostics:"
             head -n 250 "$diagnostics_file"
@@ -220,12 +222,12 @@ jobs:
             -workspace apps/usque_gui/ios/Runner.xcworkspace \
             -scheme Runner \
             -destination "id=$simulator_id" \
-            -derivedDataPath "$RUNNER_TEMP/usque-ios-xctest-derived" \
+            -derivedDataPath "$RUNNER_TEMP/Usque-ios-xctest-derived" \
             CODE_SIGNING_ALLOWED=NO
 
       - name: Build unsigned iOS device app and Packet Tunnel extension
         working-directory: apps/usque_gui
-        run: flutter build ios --release --no-codesign --no-pub --build-number 32
+        run: flutter build ios --release --no-codesign --no-pub --build-number 33
 
       - name: Verify Packet Tunnel extension bundles are embedded
         shell: bash
@@ -263,7 +265,7 @@ jobs:
       - name: Upload unsigned build checks (not an installable IPA)
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: usque-ios-unsigned-build-checks
+          name: Usque-ios-unsigned-build-checks
           if-no-files-found: error
           path: |
             target/ios/aarch64-apple-ios/release/libusque_macos_runtime.a
@@ -284,7 +286,7 @@ jobs:
           test -d "$app"
           test -d "$extension"
           /usr/libexec/PlistBuddy -c 'Set :USQUEDeviceTestBuild YES' "$app/Info.plist"
-          /usr/libexec/PlistBuddy -c 'Set :CFBundleDisplayName "usque-ios TEST"' "$app/Info.plist"
+          /usr/libexec/PlistBuddy -c 'Set :CFBundleDisplayName "Usque-ios TEST"' "$app/Info.plist"
           /usr/libexec/PlistBuddy -c 'Set :USQUEDeviceTestBuild YES' "$extension/Info.plist"
           python3 - "$app/Info.plist" "$extension/Info.plist" <<'PY'
           import plistlib
@@ -312,8 +314,8 @@ jobs:
             fi
           done
 
-          package_root="$RUNNER_TEMP/usque-ios-device-test-package"
-          ipa="$RUNNER_TEMP/usque-ios-device-test.ipa"
+          package_root="$RUNNER_TEMP/Usque-ios-device-test-package"
+          ipa="$RUNNER_TEMP/Usque-ios-device-test.ipa"
           rm -rf "$package_root" "$ipa"
           mkdir -p "$package_root/Payload"
           ditto "$app" "$package_root/Payload/Runner.app"
@@ -338,7 +340,7 @@ jobs:
                   raise SystemExit("Runner is not explicitly marked as a device-test build")
               if extension.get("USQUEDeviceTestBuild") != "YES":
                   raise SystemExit("Packet Tunnel is not explicitly marked as a device-test build")
-              if app.get("CFBundleDisplayName") != "usque-ios TEST":
+              if app.get("CFBundleDisplayName") != "Usque-ios TEST":
                   raise SystemExit("Test build display name is missing")
               if extension.get("CFBundleIdentifier") != "io.github.georgexie2333.usque.PacketTunnel":
                   raise SystemExit("Unexpected Packet Tunnel bundle identifier")
@@ -363,8 +365,8 @@ jobs:
         if: ${{ (github.event_name == 'workflow_dispatch' && inputs.build_test_ipa) || (github.event_name == 'push' && startsWith(github.ref, 'refs/heads/release/ios-device-test-')) }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: usque-ios-device-test-unsigned-ipa
-          path: ${{ runner.temp }}/usque-ios-device-test.ipa
+          name: Usque-ios-device-test-unsigned-ipa
+          path: ${{ runner.temp }}/Usque-ios-device-test.ipa
           if-no-files-found: error
           retention-days: 30
 
@@ -424,7 +426,7 @@ jobs:
             fi
           done
 
-          export KEYCHAIN_PATH="$RUNNER_TEMP/usque-ios-signing.keychain-db"
+          export KEYCHAIN_PATH="$RUNNER_TEMP/Usque-ios-signing.keychain-db"
           KEYCHAIN_PASSWORD="$(openssl rand -hex 24)"
           export KEYCHAIN_PASSWORD
           echo "KEYCHAIN_PATH=$KEYCHAIN_PATH" >> "$GITHUB_ENV"
@@ -506,7 +508,7 @@ jobs:
       - name: Upload signed IPA artifact
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: usque-ios-${{ inputs.export_method }}-ipa
+          name: Usque-ios-${{ inputs.export_method }}-ipa
           path: ${{ runner.temp }}/ipa/*.ipa
           if-no-files-found: error
           retention-days: 14
@@ -516,7 +518,7 @@ jobs:
         shell: bash
         run: |
           set +e
-          security delete-keychain "$RUNNER_TEMP/usque-ios-signing.keychain-db"
+          security delete-keychain "$RUNNER_TEMP/Usque-ios-signing.keychain-db"
           rm -f "$RUNNER_TEMP/ios-distribution.p12" \
             "$RUNNER_TEMP/usque-app.mobileprovision" \
             "$RUNNER_TEMP/usque-extension.mobileprovision" \

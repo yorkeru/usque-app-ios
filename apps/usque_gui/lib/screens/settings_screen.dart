@@ -2,12 +2,14 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../core/legal_links.dart';
 import '../core/usque_theme.dart';
 import '../models/app_models.dart';
 import '../models/network_settings.dart';
 import '../state/app_controller.dart';
 import '../widgets/common.dart';
 import '../widgets/external_link.dart';
+import '../widgets/ios_export_panel.dart';
 import '../widgets/linux_service_section.dart';
 import '../widgets/macos_service_section.dart';
 import '../widgets/usque_dialog.dart';
@@ -15,6 +17,7 @@ import 'about_screen.dart';
 import 'advanced_settings_screen.dart';
 import 'diagnostics_screen.dart';
 import 'geo_direct_settings_screen.dart';
+import 'ios_export_screen.dart';
 import 'network_quality_screen.dart';
 import 'per_app_proxy_screen.dart';
 
@@ -52,6 +55,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
         defaultTargetPlatform == TargetPlatform.windows ||
         defaultTargetPlatform == TargetPlatform.linux ||
         defaultTargetPlatform == TargetPlatform.macOS;
+    final bool ios = defaultTargetPlatform == TargetPlatform.iOS;
+    final exportText = IosExportText(chinese: strings.languageCode == 'zh');
     return PageFrame(
       title: strings.get('settings'),
       contentWidth: 880,
@@ -90,45 +95,61 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       MacosServiceSection(controller: controller),
                     if (controller.supportsLinuxServiceMaintenance)
                       LinuxServiceSection(controller: controller),
-                    ContentSection(
-                      padding: RowInsets.tile,
-                      child: SwitchListTile(
-                        contentPadding: EdgeInsets.zero,
-                        secondary: const Icon(LucideIcons.zap),
-                        title: Text(strings.get('auto_connect')),
-                        value: controller.activeProfile.autoConnect,
-                        onChanged: (value) => controller.updateNetwork(
-                          controller.activeProfile.copyWith(autoConnect: value),
-                          changedFields: const ['auto_connect'],
+                    // Without a working tunnel, automatic connection and the
+                    // kill switch have nothing to act on.
+                    if (controller.iosExportOnly)
+                      ContentSection(
+                        key: const ValueKey('settings-ios-vpn-only-note'),
+                        padding: RowInsets.tile,
+                        child: ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          leading: const Icon(LucideIcons.lock),
+                          subtitle: Text(exportText.vpnOnlyControlsNote),
                         ),
                       ),
-                    ),
-                    ContentSection(
-                      padding: RowInsets.tile,
-                      child: SwitchListTile(
-                        key: const ValueKey('settings-kill-switch-row'),
-                        contentPadding: EdgeInsets.zero,
-                        secondary: const Icon(LucideIcons.shieldCheck),
-                        title: Text(strings.get('kill_switch')),
-                        subtitle: Text(
-                          strings.get(
-                            android
-                                ? 'kill_switch_help_android'
-                                : defaultTargetPlatform ==
-                                          TargetPlatform.macOS &&
-                                      !controller.tunnelOutputSupported
-                                ? 'macos_kill_switch_unavailable'
-                                : 'kill_switch_help',
+                    if (!controller.iosExportOnly) ...[
+                      ContentSection(
+                        padding: RowInsets.tile,
+                        child: SwitchListTile(
+                          contentPadding: EdgeInsets.zero,
+                          secondary: const Icon(LucideIcons.zap),
+                          title: Text(strings.get('auto_connect')),
+                          value: controller.activeProfile.autoConnect,
+                          onChanged: (value) => controller.updateNetwork(
+                            controller.activeProfile.copyWith(
+                              autoConnect: value,
+                            ),
+                            changedFields: const ['auto_connect'],
                           ),
                         ),
-                        value: controller.activeProfile.killSwitch,
-                        onChanged:
-                            _savingKillSwitch ||
-                                controller.networkShortcutsLocked
-                            ? null
-                            : _setKillSwitch,
                       ),
-                    ),
+                      ContentSection(
+                        padding: RowInsets.tile,
+                        child: SwitchListTile(
+                          key: const ValueKey('settings-kill-switch-row'),
+                          contentPadding: EdgeInsets.zero,
+                          secondary: const Icon(LucideIcons.shieldCheck),
+                          title: Text(strings.get('kill_switch')),
+                          subtitle: Text(
+                            strings.get(
+                              android
+                                  ? 'kill_switch_help_android'
+                                  : defaultTargetPlatform ==
+                                            TargetPlatform.macOS &&
+                                        !controller.tunnelOutputSupported
+                                  ? 'macos_kill_switch_unavailable'
+                                  : 'kill_switch_help',
+                            ),
+                          ),
+                          value: controller.activeProfile.killSwitch,
+                          onChanged:
+                              _savingKillSwitch ||
+                                  controller.networkShortcutsLocked
+                              ? null
+                              : _setKillSwitch,
+                        ),
+                      ),
+                    ],
                     if (android)
                       LinkRow(
                         icon: LucideIcons.shield,
@@ -147,40 +168,54 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     ),
                   ],
                 ),
-                ContentGroup(
-                  title: strings.get('proxy_routing_group'),
-                  children: [
-                    LinkRow(
-                      icon: LucideIcons.route,
-                      title: strings.get('geo_direct'),
-                      subtitle: _bypassSummary(controller),
-                      onTap: () => _open(
-                        context,
-                        GeoDirectSettingsScreen(controller: controller),
-                      ),
-                    ),
-                    if (android)
+                // The iOS bridge cannot download country rules, so country
+                // routing would only report errors there.
+                if (!ios)
+                  ContentGroup(
+                    title: strings.get('proxy_routing_group'),
+                    children: [
                       LinkRow(
-                        icon: LucideIcons.layers3,
-                        title: strings.get('per_app_proxy'),
-                        subtitle: controller.perAppProxy.enabled
-                            ? strings
-                                  .get('per_app_proxy_on')
-                                  .replaceAll(
-                                    '{count}',
-                                    '${controller.perAppProxy.packageNames.length}',
-                                  )
-                            : strings.get('per_app_proxy_off'),
+                        icon: LucideIcons.route,
+                        title: strings.get('geo_direct'),
+                        subtitle: _bypassSummary(controller),
                         onTap: () => _open(
                           context,
-                          PerAppProxyScreen(controller: controller),
+                          GeoDirectSettingsScreen(controller: controller),
                         ),
                       ),
-                  ],
-                ),
+                      if (android)
+                        LinkRow(
+                          icon: LucideIcons.layers3,
+                          title: strings.get('per_app_proxy'),
+                          subtitle: controller.perAppProxy.enabled
+                              ? strings
+                                    .get('per_app_proxy_on')
+                                    .replaceAll(
+                                      '{count}',
+                                      '${controller.perAppProxy.packageNames.length}',
+                                    )
+                              : strings.get('per_app_proxy_off'),
+                          onTap: () => _open(
+                            context,
+                            PerAppProxyScreen(controller: controller),
+                          ),
+                        ),
+                    ],
+                  ),
                 ContentGroup(
                   title: strings.get('tools_group'),
                   children: [
+                    if (ios)
+                      LinkRow(
+                        key: const ValueKey('settings-ios-export'),
+                        icon: LucideIcons.fileArchive,
+                        title: exportText.title,
+                        subtitle: exportText.subtitle,
+                        onTap: () => _open(
+                          context,
+                          IosExportScreen(controller: controller),
+                        ),
+                      ),
                     if (controller.engineCapabilities?.networkQuality ?? false)
                       LinkRow(
                         icon: LucideIcons.gauge,
@@ -238,19 +273,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         ),
                       ),
                     ),
-                    ContentSection(
-                      padding: RowInsets.tile,
-                      child: SwitchListTile(
-                        contentPadding: EdgeInsets.zero,
-                        secondary: const Icon(LucideIcons.power),
-                        title: Text(strings.get('start_on_boot')),
-                        subtitle: android
-                            ? Text(strings.get('start_on_boot_android'))
-                            : null,
-                        value: controller.startOnBoot,
-                        onChanged: controller.setStartOnBoot,
+                    if (controller.startOnBootSupported)
+                      ContentSection(
+                        padding: RowInsets.tile,
+                        child: SwitchListTile(
+                          contentPadding: EdgeInsets.zero,
+                          secondary: const Icon(LucideIcons.power),
+                          title: Text(strings.get('start_on_boot')),
+                          subtitle: android
+                              ? Text(strings.get('start_on_boot_android'))
+                              : null,
+                          value: controller.startOnBoot,
+                          onChanged: controller.setStartOnBoot,
+                        ),
                       ),
-                    ),
                     if (android)
                       ContentSection(
                         padding: RowInsets.tile,
@@ -308,29 +344,42 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         subtitle: strings.get('add_quick_settings_tile_help'),
                         onTap: controller.requestAddQuickSettingsTile,
                       ),
-                    ContentSection(
-                      padding: RowInsets.tile.copyWith(bottom: 12),
-                      children: <Widget>[
-                        SwitchListTile(
-                          contentPadding: EdgeInsets.zero,
-                          secondary: const Icon(LucideIcons.bell),
-                          title: Text(strings.get('check_updates')),
-                          subtitle: Text(
-                            strings.get('update_startup_description'),
+                    // Upstream's updater installs desktop and Android packages
+                    // from upstream releases; iOS test builds come from this
+                    // repository's releases and are signed by the user.
+                    if (!controller.inAppUpdatesSupported)
+                      LinkRow(
+                        key: const ValueKey('settings-ios-releases'),
+                        icon: LucideIcons.externalLink,
+                        title: exportText.releasesTitle,
+                        subtitle: exportText.releasesSubtitle,
+                        onTap: () =>
+                            openExternalLink(context, strings, kIosReleasesUrl),
+                      ),
+                    if (controller.inAppUpdatesSupported)
+                      ContentSection(
+                        padding: RowInsets.tile.copyWith(bottom: 12),
+                        children: <Widget>[
+                          SwitchListTile(
+                            contentPadding: EdgeInsets.zero,
+                            secondary: const Icon(LucideIcons.bell),
+                            title: Text(strings.get('check_updates')),
+                            subtitle: Text(
+                              strings.get('update_startup_description'),
+                            ),
+                            value: controller.updateChecksEnabled,
+                            onChanged: controller.setUpdateChecks,
                           ),
-                          value: controller.updateChecksEnabled,
-                          onChanged: controller.setUpdateChecks,
-                        ),
-                        const SizedBox(height: 6),
-                        _UpdateActions(controller: controller),
-                      ],
-                    ),
+                          const SizedBox(height: 6),
+                          _UpdateActions(controller: controller),
+                        ],
+                      ),
                     LinkRow(
                       key: const ValueKey('settings-about'),
                       icon: LucideIcons.info,
                       title: MaterialLocalizations.of(
                         context,
-                      ).aboutListTileTitle('usque-ios'),
+                      ).aboutListTileTitle('Usque-ios'),
                       onTap: () =>
                           _open(context, AboutScreen(controller: controller)),
                     ),

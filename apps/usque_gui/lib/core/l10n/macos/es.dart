@@ -2,7 +2,7 @@ const kMacDesktopEs = <String, String>{
   "macos_keychain_locked":
       "Conecta para desbloquear esta cuenta en el llavero.",
   "macos_keychain_permission":
-      "El acceso a la cuenta está pendiente. Pulsa «Conectar» para volver a intentarlo y permite que usque-ios lea la cuenta de tu llavero de inicio de sesión.",
+      "El acceso a la cuenta está pendiente. Pulsa «Conectar» para volver a intentarlo y permite que Usque-ios lea la cuenta de tu llavero de inicio de sesión.",
   "macos_service_title": "Servicio en segundo plano de macOS",
   "macos_service_admin_hint":
       "Se necesita autorización de administrador para reparar el servicio, restaurar la red o desinstalar el servicio.",
@@ -10,15 +10,15 @@ const kMacDesktopEs = <String, String>{
   "macos_service_incompatible": "Servicio no disponible o incompatible",
   "macos_service_installed": "Instalado",
   "macos_service_install_hint":
-      "TUN y el proxy del sistema usan este servicio. Autoriza la instalación como administrador. usque-ios se volverá a abrir automáticamente cuando termine.",
+      "TUN y el proxy del sistema usan este servicio. Autoriza la instalación como administrador. Usque-ios se volverá a abrir automáticamente cuando termine.",
   "macos_service_refresh": "Actualizar el estado del servicio",
   "macos_service_more": "Más acciones del servicio",
   "macos_service_status_failed":
       "No se pudo leer el estado del servicio. Actualízalo para volver a intentarlo.",
   "macos_service_relaunch_failed":
-      "Servicio instalado. Comprueba la recuperación de la red, cierra usque-ios y vuelve a abrirlo.",
+      "Servicio instalado. Comprueba la recuperación de la red, cierra Usque-ios y vuelve a abrirlo.",
   "macos_service_helper_missing":
-      "Reinstala usque-ios desde un paquete que incluya el instalador del servicio.",
+      "Reinstala Usque-ios desde un paquete que incluya el instalador del servicio.",
   "macos_service_version": "Versión",
   "macos_service_protected": "La protección de red sigue activa.",
   "macos_service_recovery": "La recuperación de la red está incompleta.",
@@ -29,7 +29,7 @@ const kMacDesktopEs = <String, String>{
   "macos_service_failed":
       "La operación no se ha completado. Puedes volver a intentarlo.",
   "macos_service_restart":
-      "Vuelve a abrir usque-ios para aplicar los cambios del servicio.",
+      "Vuelve a abrir Usque-ios para aplicar los cambios del servicio.",
   "macos_service_disconnect":
       "Desconecta antes de realizar tareas de mantenimiento.",
   "macos_service_repair": "Reparar / actualizar",
@@ -37,9 +37,9 @@ const kMacDesktopEs = <String, String>{
   "macos_service_restore": "Restaurar la red",
   "macos_service_uninstall": "Desinstalar el servicio",
   "macos_install_required":
-      "Arrastra usque-ios a Aplicaciones, abre esa copia y vuelve a intentarlo.",
+      "Arrastra Usque-ios a Aplicaciones, abre esa copia y vuelve a intentarlo.",
   "macos_login_approval":
-      "Permite usque-ios en Ajustes del Sistema → General → Ítems de inicio y vuelve a intentarlo.",
+      "Permite Usque-ios en Ajustes del Sistema → General → Ítems de inicio y vuelve a intentarlo.",
   "macos_login_failed":
       "macOS no pudo modificar el ítem de inicio. Revisa los ítems de inicio en Ajustes del Sistema y vuelve a intentarlo.",
   "macos_proxy_agent_required":
